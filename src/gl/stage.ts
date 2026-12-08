@@ -118,6 +118,7 @@ export class Stage {
   private raf = 0;
   private running = false;
   private started = false;
+  private destroyed = false;
   private section = 'kv';
   private baseFov = 45;
   private pointerNdc = new Vector2();
@@ -190,6 +191,7 @@ export class Stage {
 
     this.ready = this.precompile()
       .then(() => {
+        if (this.destroyed) return;
         this.clock.start();
         this.started = true;
         this.setRunning(!document.hidden && !this.contextLost);
@@ -294,6 +296,7 @@ export class Stage {
   }
 
   destroy(): void {
+    this.destroyed = true;
     this.setRunning(false);
     window.removeEventListener('pointermove', this.onPointer);
     document.removeEventListener('visibilitychange', this.onVisibility);
@@ -314,7 +317,7 @@ export class Stage {
     if (run && !this.started) return;
     if (run === this.running) return;
     this.running = run;
-    if (run && this.started) {
+    if (run) {
       this.clock.getDelta(); // drop the time spent hidden
       this.raf = requestAnimationFrame(this.loop);
     } else if (!run) {
@@ -337,7 +340,7 @@ export class Stage {
    */
   precompile(): Promise<unknown> {
     return Promise.race([
-      this.compileOnce(),
+      Promise.resolve().then(() => this.compileOnce()),
       new Promise((resolve) => window.setTimeout(resolve, COMPILE_TIMEOUT)),
     ]);
   }
