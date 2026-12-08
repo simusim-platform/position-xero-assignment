@@ -31,6 +31,11 @@ body[data-header-hidden='true'] .header {
   transform: translateY(-100%);
 }
 
+/* Never hide the header while keyboard focus is inside it. */
+body[data-header-hidden='true'] .header:focus-within {
+  transform: none;
+}
+
 /* Light theme (mission and calculator): dark logo and nav. */
 body[data-light='true'] .header {
   color: var(--bg);

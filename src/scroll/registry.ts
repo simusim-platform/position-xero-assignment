@@ -31,6 +31,8 @@ export interface RunwaySpan {
 export class RunwayRegistry {
   private spans = new Map<RunwayName, RunwaySpan>();
   private ledgerTop = 0;
+  /** Increments on every measure, so callers can cache values derived from positions. */
+  version = 0;
 
   constructor(private root: ParentNode = document) {
     this.measure();
@@ -47,6 +49,7 @@ export class RunwayRegistry {
     }
     const ledger = this.root.querySelector<HTMLElement>('.ledger');
     this.ledgerTop = ledger ? ledger.getBoundingClientRect().top + scrollY : Infinity;
+    this.version++;
   }
 
   span(name: RunwayName): RunwaySpan {

@@ -77,12 +77,12 @@ test.describe('scroll chrome', () => {
   // [scrollY, section, light, rail item, ticks] sampled on the original at 1440×900.
   const SAMPLES: Array<[number, string, string, string | null, number]> = [
     [0, 'kv', 'false', null, 0],
-    [200, 'works-intro', 'false', 'kv', 0],
-    [1300, 'works-intro', 'false', 'kv', 1],
+    [200, 'works_intro', 'false', 'kv', 0],
+    [1300, 'works_intro', 'false', 'kv', 1],
     [2500, 'works', 'false', 'works', 2],
     [5800, 'works', 'false', 'works', 3],
-    [8200, 'works-outro', 'false', 'works', 3],
-    [9414, 'mission-in', 'true', 'works', 4],
+    [8200, 'works_outro', 'false', 'works', 3],
+    [9414, 'mission_in', 'true', 'works', 4],
     [10300, 'mission', 'true', 'mission', 4],
     [11371, 'mission', 'true', 'mission', 5],
     [12200, 'calc', 'true', 'calc', 6],
@@ -90,9 +90,9 @@ test.describe('scroll chrome', () => {
     [13074, 'calc', 'true', 'calc', 8],
     [14971, 'vision', 'true', 'vision', 9],
     [15400, 'vision', 'true', 'vision', 10],
-    [16200, 'vision-out', 'true', 'service', 10],
-    [17200, 'vision-out', 'true', 'service', 11],
-    [17950, 'service-in', 'false', 'service', 12],
+    [16200, 'vision_out', 'true', 'service', 10],
+    [17200, 'vision_out', 'true', 'service', 11],
+    [17950, 'service_in', 'false', 'service', 12],
     [19300, 'service', 'false', 'service', 12],
     [22500, 'cognexa', 'false', null, 12],
     [24200, 'footer', 'false', null, 12],
@@ -152,5 +152,43 @@ test.describe('scroll chrome', () => {
       if (rest === null) expect(Math.abs(y - start), `free at ${start}`).toBeLessThan(40);
       else expect(Math.abs(y - rest), `${start} → ${rest}`).toBeLessThan(3);
     }
+  });
+});
+
+test.describe('scroll engine edge cases', () => {
+  test.skip(({ isMobile }) => isMobile, 'desktop browser with a narrow window');
+
+  test('the page does not scroll under the open phone menu', async ({ page }) => {
+    await page.setViewportSize({ width: 700, height: 900 });
+    await page.goto('/experience');
+    await page.locator('.hamburger').click();
+    await page.mouse.move(100, 450);
+    await page.mouse.wheel(0, 800);
+    await page.waitForTimeout(700);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await page.keyboard.press('Escape');
+    await page.mouse.wheel(0, 800);
+    await page.waitForTimeout(700);
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
+  });
+
+  test('with reduced motion, native scrolling still drives the chrome and nothing snaps', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/experience');
+    expect(await page.evaluate(() => window.__px?.engine.lenis ?? null)).toBeNull();
+    await page.evaluate(() => window.scrollTo(0, 12500));
+    await expect(page.locator('body')).toHaveAttribute('data-section', 'calc');
+    await page.waitForTimeout(900);
+    expect(await page.evaluate(() => window.scrollY)).toBe(12500);
+  });
+
+  test('the skip link moves focus to the main content', async ({ page }) => {
+    await page.goto('/experience');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#main')).toBeFocused();
   });
 });

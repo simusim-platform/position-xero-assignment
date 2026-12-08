@@ -57,6 +57,11 @@ export function createScrollEngine(): ScrollEngine {
 
   let tick: ((time: number) => void) | null = null;
   let stopSnap: (() => void) | null = null;
+  const onMenu = (e: Event) => {
+    const open = (e as CustomEvent<{ open: boolean }>).detail.open;
+    if (open) lenis?.stop();
+    else lenis?.start();
+  };
   if (lenis) {
     lenis.on('scroll', (l: Lenis) => {
       // Direction from the position change, so jumps (anchor links, immediate scrolls) count too.
@@ -71,6 +76,8 @@ export function createScrollEngine(): ScrollEngine {
     gsap.ticker.add(tick);
     gsap.ticker.lagSmoothing(0);
     stopSnap = initSnap(lenis, runways);
+    // The phone menu locks page scroll; Lenis must stop too or it keeps moving the page.
+    document.addEventListener('px:menu', onMenu);
   } else {
     window.addEventListener('scroll', onNativeScroll, { passive: true });
   }
@@ -105,6 +112,8 @@ export function createScrollEngine(): ScrollEngine {
       window.removeEventListener('scroll', onNativeScroll);
       if (tick) gsap.ticker.remove(tick);
       stopSnap?.();
+      document.removeEventListener('px:menu', onMenu);
+      gsap.ticker.lagSmoothing(500, 33);
       lenis?.destroy();
       listeners.clear();
     },

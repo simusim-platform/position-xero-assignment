@@ -54,25 +54,26 @@ export function snapTarget(y: number, zones: SnapZone[]): number | null {
   return best;
 }
 
+/**
+ * Settle on a stop once scrolling has been quiet for SNAP_DEBOUNCE. Every scroll movement
+ * (wheel, touch momentum, keys, scrollbar) restarts the wait, so a snap never cuts into a
+ * scroll that is still moving, and the snap's own glide ends on the stop it aimed for.
+ */
 export function initSnap(lenis: Lenis, runways: RunwayRegistry): () => void {
   let timer = 0;
+  const settle = () => {
+    if (lenis.isStopped) return;
+    const from = lenis.targetScroll;
+    const target = snapTarget(from, snapZones(runways, window.innerHeight));
+    if (target !== null && Math.abs(target - from) > 1) lenis.scrollTo(target, { lock: false });
+  };
   const schedule = () => {
     window.clearTimeout(timer);
-    timer = window.setTimeout(() => {
-      const target = snapTarget(lenis.scroll, snapZones(runways, window.innerHeight));
-      if (target !== null && Math.abs(target - lenis.scroll) > 1) {
-        lenis.scrollTo(Math.round(target), { lock: false });
-      }
-    }, SNAP_DEBOUNCE);
+    timer = window.setTimeout(settle, SNAP_DEBOUNCE);
   };
-  const opts: AddEventListenerOptions = { passive: true };
-  window.addEventListener('wheel', schedule, opts);
-  window.addEventListener('touchend', schedule, opts);
-  window.addEventListener('keyup', schedule);
+  const off = lenis.on('scroll', schedule);
   return () => {
     window.clearTimeout(timer);
-    window.removeEventListener('wheel', schedule, opts);
-    window.removeEventListener('touchend', schedule, opts);
-    window.removeEventListener('keyup', schedule);
+    off();
   };
 }

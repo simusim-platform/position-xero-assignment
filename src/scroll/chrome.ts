@@ -4,32 +4,39 @@
  * (docs/spec/m2-scroll.md).
  */
 import type { ScrollEngine } from './engine';
-import type { RunwayName, RunwayRegistry } from './registry';
+import type { RunwayRegistry } from './registry';
 import { RAIL_ORDER, RUNWAY_ROLES, railTicks, type RailKey } from './sections';
 
 /** Scroll distance in one direction before the header hides or reappears. */
 const HEADER_HIDE_DELTA = 8;
 
-export type Section = RunwayName | 'footer';
-
 export interface ChromeState {
-  section: Section;
+  section: string;
   light: boolean;
   railKey: RailKey | null;
   ticks: number;
 }
 
+/** Snap lands within a pixel or two of a stop; treat that as on the stop. */
+const EDGE = 2;
+
 /**
  * A runway becomes the current section as soon as its top enters the bottom of the viewport.
- * Once the ledger enters, the section is `footer`.
+ * Once the ledger enters, the section is `footer`. Names use underscores, as on the original.
  */
-export function readState(y: number, vh: number, runways: RunwayRegistry): ChromeState {
-  const ticks = railTicks(runways, vh).filter((t) => y >= t).length;
-  if (runways.ledgerStart < y + vh)
-    return { section: 'footer', light: false, railKey: null, ticks };
-  const runway = runways.at(y + vh - 1) ?? 'kv';
+export function readState(
+  y: number,
+  vh: number,
+  runways: RunwayRegistry,
+  ticks: number[] = railTicks(runways, vh),
+): ChromeState {
+  const lit = ticks.filter((t) => y >= t - EDGE).length;
+  if (runways.ledgerStart < y + vh - EDGE) {
+    return { section: 'footer', light: false, railKey: null, ticks: lit };
+  }
+  const runway = runways.at(y + vh - EDGE) ?? 'kv';
   const role = RUNWAY_ROLES[runway];
-  return { section: runway, light: role.light, railKey: role.rail, ticks };
+  return { section: runway.replace('-', '_'), light: role.light, railKey: role.rail, ticks: lit };
 }
 
 export function initScrollChrome(engine: ScrollEngine, root: Document = document): () => void {
@@ -43,6 +50,9 @@ export function initScrollChrome(engine: ScrollEngine, root: Document = document
 
   let anchorY = window.scrollY;
   let prevY = window.scrollY;
+  let ticks: number[] = [];
+  let ticksVersion = -1;
+  let ticksVh = 0;
   let anchorDir = 0;
   let scrollingDown = false;
 
@@ -52,7 +62,13 @@ export function initScrollChrome(engine: ScrollEngine, root: Document = document
 
   return engine.subscribe((frame, runways) => {
     const y = frame.y;
-    const state = readState(y, window.innerHeight, runways);
+    const vh = window.innerHeight;
+    if (runways.version !== ticksVersion || vh !== ticksVh) {
+      ticks = railTicks(runways, vh);
+      ticksVersion = runways.version;
+      ticksVh = vh;
+    }
+    const state = readState(y, vh, runways, ticks);
 
     setAttr(body, 'data-section', state.section);
     setAttr(body, 'data-light', String(state.light));
