@@ -1,12 +1,25 @@
 /**
  * Boot sequence for the loader. The construction drawing plays once per browser session;
  * later visits (and reduced motion) show a plain dark screen until the page is ready.
- * `body[data-gl-ready]` turns true 300 ms after the loader has faded, which reveals the
- * header and rail.
+ * `body[data-gl-ready]` turns true 300 ms after the 300 ms fade has finished (as on the
+ * original), which reveals the header and rail. If the page never reports ready, the loader
+ * still gets out of the way after SAFETY_TIMEOUT.
  */
 import { FADE_OUT, Loader } from './loader';
 
 const SEEN_KEY = 'px-intro-seen';
+/** Never keep the page covered longer than this, whatever fails (ms). */
+const SAFETY_TIMEOUT = 6000;
+
+/** Resolves when `p` settles or after `ms`, whichever comes first; never rejects. */
+const settleWithin = (p: Promise<unknown>, ms: number): Promise<void> =>
+  new Promise((resolve) => {
+    const timer = window.setTimeout(resolve, ms);
+    p.then(
+      () => resolve(),
+      () => resolve(),
+    ).finally(() => window.clearTimeout(timer));
+  });
 
 export interface LoaderBoot {
   /** The loader, when this visit plays it. Its `snapshot()` feeds the WebGL stage (M4). */
@@ -15,7 +28,8 @@ export interface LoaderBoot {
   done: Promise<void>;
 }
 
-export function bootLoader(pageReady: Promise<unknown>): LoaderBoot {
+export function bootLoader(ready: Promise<unknown>): LoaderBoot {
+  const pageReady = settleWithin(ready, SAFETY_TIMEOUT);
   const el = document.getElementById('loading');
   const canvas = document.getElementById('loading-canvas');
   const text = document.getElementById('loading-text');
@@ -55,7 +69,7 @@ export function bootLoader(pageReady: Promise<unknown>): LoaderBoot {
   loader.setProgress(0.5);
   requestAnimationFrame(() => loader.setProgress(1));
 
-  const done = Promise.all([loader.finished, pageReady])
+  const done = settleWithin(Promise.all([loader.finished, pageReady]), SAFETY_TIMEOUT)
     .then(() => loader.hide())
     .then(() => {
       reveal();

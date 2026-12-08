@@ -47,4 +47,36 @@ test.describe('loader', () => {
     await expect(page.locator('#loading')).toBeHidden();
     await expect(page.locator('body')).toHaveAttribute('data-gl-ready', 'true');
   });
+
+  test('reveals the header about 600 ms after the fade starts, as the original does', async ({
+    page,
+  }) => {
+    await page.goto('/experience');
+    const gap = await page.evaluate(
+      () =>
+        new Promise<number>((resolve) => {
+          let fadeAt = 0;
+          const loading = document.getElementById('loading');
+          const check = () => {
+            if (!fadeAt && loading?.dataset.done === 'true') fadeAt = performance.now();
+            if (fadeAt && document.body.dataset.glReady === 'true')
+              resolve(performance.now() - fadeAt);
+            else requestAnimationFrame(check);
+          };
+          check();
+        }),
+    );
+    expect(gap).toBeGreaterThan(520);
+    expect(gap).toBeLessThan(760);
+  });
+
+  test('the loader still leaves if the page never reports ready', async ({ page }) => {
+    await page.addInitScript(() =>
+      Object.defineProperty(document.fonts, 'ready', { value: new Promise(() => {}) }),
+    );
+    await page.goto('/experience');
+    await expect(page.locator('#loading')).toHaveAttribute('data-done', 'true', {
+      timeout: 9000,
+    });
+  });
 });

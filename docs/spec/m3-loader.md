@@ -12,7 +12,8 @@ our own code (`src/loader/`).
 - Never with `prefers-reduced-motion: reduce` (`.loading { display: none }`).
 - Without JavaScript the loader is not shown.
 - `body[data-gl-ready="false"]` hides the header and rail (and later the news HUD, scroll
-  hint, works link). It turns `true` 300 ms after the loader's fade starts.
+  hint, works link). The original awaits the 300 ms fade, then sets it `true` 300 ms later,
+  so the header appears about 600 ms after the fade starts.
 
 ## Layout
 
@@ -64,5 +65,5 @@ the loader and stops drawing after 300 ms.
 
 "Web development & SEO for service businesses." Text starts 80 ms after load. Each
 character starts as a random letter of X/E/R/O at 0.3 opacity (spaces invisible), re-rolled
-every 32 ms, and resolves to its real letter at full opacity at 120 + 14 × index ms (the last
-at 736 ms).
+every 32 ms, and resolves to its real letter at full opacity 120 + 14 × index ms after the text
+starts (the last at 736 ms after the text starts, about 816 ms after load).

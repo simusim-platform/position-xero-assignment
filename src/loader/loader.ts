@@ -132,6 +132,8 @@ export class Loader {
     const dpr = Math.min(window.devicePixelRatio, 2);
     this.canvas.width = Math.round(this.canvas.clientWidth * dpr);
     this.canvas.height = Math.round(this.canvas.clientHeight * dpr);
+    // Resizing clears the canvas; repaint so a finished drawing (and its snapshot) survives.
+    this.draw();
   }
 
   private startText(): void {
