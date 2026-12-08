@@ -4,6 +4,7 @@
  *   main / mission / service scenes → mix → bloom (threshold + 2 blurs at ¼ size) → final.
  * Scenes (M5 onward) plug in as layers. Values: docs/spec/m4-webgl.md.
  */
+import type { Object3D } from 'three';
 import {
   CanvasTexture,
   Clock,
@@ -21,9 +22,11 @@ import {
 } from 'three';
 import { Animator, easeOutCubic } from './animator';
 import { Lerper } from './lerper';
+import { NoiseField } from './noise';
 import { FullscreenPass, createTarget, setHalfFloatSupport } from './pass';
 import {
   BLUR_FRAGMENT,
+  COPY_FRAGMENT,
   FINAL_FRAGMENT,
   MIX_FRAGMENT,
   THRESHOLD_FRAGMENT,
@@ -36,6 +39,8 @@ export const MAX_PIXEL_RATIO = 1.5;
 const MAX_STEP = 1 / 30;
 /** The first frame starts after shaders compile, or after this long at most (ms). */
 const COMPILE_TIMEOUT = 2500;
+/** The copy of the scene that glass refracts is this size whatever the screen (soft on purpose). */
+const BACK_SIZE = 512;
 
 /** Scroll-driven inputs, each 0–1, set by the page each frame. */
 export interface ScrollState {
@@ -88,6 +93,13 @@ export class Stage {
   readonly lerper = new Lerper();
   readonly animator = new Animator();
   wake!: CursorWake;
+  /** Animated noise field shared by the scenes. */
+  noise!: NoiseField;
+  /**
+   * An object drawn in a second pass over the main scene, after the scene without it has
+   * been copied to `backTexture` (the glass X refracts that copy).
+   */
+  refractive: Object3D | null = null;
   readonly scroll: ScrollState = {
     worksTitle: 0,
     worksProgress: 0,
@@ -164,6 +176,7 @@ export class Stage {
     this.animator.register('loaded', 0);
     this.animator.register('kvZoom', 1);
     this.wake = new CursorWake(renderer);
+    this.noise = new NoiseField(renderer);
 
     this.scene.background = new Color('#000');
     this.camera.position.set(0, 0, 10);
@@ -179,7 +192,9 @@ export class Stage {
       mixed: createTarget(),
       bloomA: createTarget(),
       bloomB: createTarget(),
+      back: createTarget(),
     };
+    t.back.setSize(BACK_SIZE, BACK_SIZE);
     this.targets = t;
     this.passes = createPasses(t, this.wake.texture);
 
@@ -238,6 +253,16 @@ export class Stage {
     for (const layer of this.layers) layer.section?.(name);
   }
 
+  /** The scene behind the refractive object, at BACK_SIZE². */
+  get backTexture(): Texture {
+    return this.targets.back.texture;
+  }
+
+  /** Field of view before the first-screen zoom narrows it (depends on the aspect ratio). */
+  get baseFieldOfView(): number {
+    return this.baseFov;
+  }
+
   get currentSection(): string {
     return this.section;
   }
@@ -292,6 +317,7 @@ export class Stage {
     this.passes.mix.uniforms.uResolution.value.set(pw, ph);
     this.passes.final.uniforms.uScreenAspectRatio.value = aspect;
     this.wake.setAspect(aspect);
+    this.noise.setAspect(aspect);
     for (const layer of this.layers) layer.resize?.(width, height, pw, ph);
   }
 
@@ -307,6 +333,7 @@ export class Stage {
     for (const pass of Object.values(this.passes)) pass.dispose();
     this.passes.final.uniforms.uLoaderTex.value.dispose();
     this.wake.dispose();
+    this.noise.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
@@ -365,6 +392,7 @@ export class Stage {
     const time = this.clock.elapsedTime;
     this.animator.update(dt);
     this.lerper.update(dt);
+    this.noise.render(time);
     this.wake.update();
     this.passes.mix.uniforms.uPointerTex.value = this.wake.texture;
 
@@ -408,8 +436,7 @@ export class Stage {
 
     const r = this.renderer;
     const t = this.targets;
-    r.setRenderTarget(t.main);
-    r.render(this.scene, this.camera);
+    this.renderMain();
     if (this.wipe > 0.002) {
       r.setRenderTarget(t.mission);
       r.render(this.missionScene, this.missionCamera);
@@ -435,10 +462,27 @@ export class Stage {
     this.passes.final.uniforms.uLoaded.value = this.animator.get('loaded');
     this.passes.final.render(r, null);
   }
+
+  /** Main scene; a refractive object goes on top in a second pass over a copy of the rest. */
+  private renderMain(): void {
+    const r = this.renderer;
+    const t = this.targets;
+    const glass = this.refractive;
+    if (glass) glass.visible = false;
+    r.setRenderTarget(t.main);
+    r.render(this.scene, this.camera);
+    if (!glass) return;
+    this.passes.copy.render(r, t.back);
+    glass.visible = true;
+    r.setRenderTarget(t.main);
+    r.autoClear = false;
+    r.render(glass, this.camera);
+    r.autoClear = true;
+  }
 }
 
 type Targets = Record<
-  'main' | 'mission' | 'service' | 'thumbs' | 'mixed' | 'bloomA' | 'bloomB',
+  'main' | 'mission' | 'service' | 'thumbs' | 'mixed' | 'bloomA' | 'bloomB' | 'back',
   WebGLRenderTarget
 >;
 
@@ -454,6 +498,7 @@ function createPasses(t: Targets, wakeTexture: Texture) {
       uMissionBlur: { value: 0 },
       uVisibleService: { value: 0 },
     }),
+    copy: new FullscreenPass(COPY_FRAGMENT, { uTex: { value: t.main.texture } }),
     threshold: new FullscreenPass(THRESHOLD_FRAGMENT, { uTex: { value: t.mixed.texture } }),
     blurH: new FullscreenPass(BLUR_FRAGMENT, {
       uTex: { value: t.bloomA.texture },
