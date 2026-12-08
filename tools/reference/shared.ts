@@ -1,20 +1,35 @@
-import type { Page } from '@playwright/test';
+import { devices, type Page } from '@playwright/test';
 
-/** Viewports every fidelity check runs at (see docs/PLAN.md §4.2). */
+/**
+ * Viewports every fidelity check runs at (see docs/PLAN.md §4.2). Touch viewports reuse a real
+ * device's user agent so UA-based mobile detection on either site behaves like a real phone.
+ */
 export const VIEWPORTS = {
-  'desktop-1440': { width: 1440, height: 900, isMobile: false },
-  'laptop-1024': { width: 1024, height: 768, isMobile: false },
-  'tablet-768': { width: 768, height: 1024, isMobile: true },
-  'phone-390': { width: 390, height: 844, isMobile: true },
+  'desktop-1440': { width: 1440, height: 900, device: null },
+  'laptop-1024': { width: 1024, height: 768, device: null },
+  'tablet-768': { width: 768, height: 1024, device: 'iPad Mini' },
+  'phone-390': { width: 390, height: 844, device: 'iPhone 13' },
+  'phone-375': { width: 375, height: 812, device: 'iPhone X' },
 } as const;
 
 export type ViewportName = keyof typeof VIEWPORTS;
 
+export function contextOptionsFor(name: ViewportName) {
+  const vp = VIEWPORTS[name];
+  const base = vp.device ? devices[vp.device] : undefined;
+  return {
+    ...(base ?? {}),
+    viewport: { width: vp.width, height: vp.height },
+    deviceScaleFactor: 1,
+    reducedMotion: 'no-preference' as const,
+  };
+}
+
 /** Progress points inside each runway that get a screenshot. */
 export const SCREENSHOT_CHECKPOINTS = [0, 0.25, 0.5, 0.75, 1] as const;
 
-/** Progress step used by motion probes (every 5 % of a runway). */
-export const PROBE_STEP = 0.05;
+/** Motion probes sample every 5 % of a runway: 21 points, keyed by integer percent. */
+export const PROBE_POINTS = Array.from({ length: 21 }, (_, i) => i * 5);
 
 /**
  * Fixed layers whose computed style is sampled by motion probes. The rebuild keeps the same
@@ -42,6 +57,8 @@ export interface RunwayInfo {
   name: string;
   top: number;
   height: number;
+  /** Height expressed in viewport heights (height / innerHeight). */
+  vh: number;
 }
 
 export interface LayerSample {
@@ -53,25 +70,38 @@ export interface LayerSample {
 
 export interface ProbeSample {
   runway: string;
-  progress: number;
+  /** Integer percent through the runway (0–100). */
+  percent: number;
   requestedY: number;
   actualY: number;
+  /** False when the page was still moving when the settle timeout hit. */
+  settled: boolean;
   activeRail: string | null;
   layers: Record<string, LayerSample | null>;
+}
+
+export interface CaptureMeta {
+  url: string;
+  viewport: ViewportName;
+  innerHeight: number;
+  documentHeight: number;
+  runways: RunwayInfo[];
+  screenshots: boolean;
+  capturedAt: string;
 }
 
 export interface ProbeFile {
   url: string;
   viewport: ViewportName;
-  documentHeight: number;
-  runways: RunwayInfo[];
   samples: ProbeSample[];
 }
 
 export const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Waits until the intro loader is gone (or absent). */
-export async function waitForLoader(page: Page, timeout = 20_000): Promise<void> {
+/** Waits for load, fonts and the intro loader to be gone (or absent). */
+export async function waitForReady(page: Page, timeout = 25_000): Promise<void> {
+  await page.waitForLoadState('load');
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await page.waitForFunction(
     () => {
       const el = document.getElementById('loading');
@@ -85,33 +115,83 @@ export async function waitForLoader(page: Page, timeout = 20_000): Promise<void>
 }
 
 export async function listRunways(page: Page): Promise<RunwayInfo[]> {
-  return page.evaluate(() =>
+  const runways = await page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>('section.runway')].map((el) => {
-      const modifier = [...el.classList].find((c) => c.startsWith('runway--')) ?? 'runway--unknown';
+      const modifiers = [...el.classList].filter((c) => c.startsWith('runway--'));
       const rect = el.getBoundingClientRect();
       return {
-        name: modifier.replace('runway--', ''),
+        name: (modifiers.at(-1) ?? 'runway--unknown').replace('runway--', ''),
         top: Math.round(rect.top + window.scrollY),
         height: Math.round(rect.height),
+        vh: rect.height / window.innerHeight,
       };
     }),
   );
+  const seen = new Map<string, number>();
+  return runways.map((rw) => {
+    const n = seen.get(rw.name) ?? 0;
+    seen.set(rw.name, n + 1);
+    if (n > 0) console.warn(`duplicate runway name "${rw.name}", renaming to ${rw.name}-${n}`);
+    return n > 0 ? { ...rw, name: `${rw.name}-${n}` } : rw;
+  });
 }
 
-/** Scrolls to an absolute position and waits for smooth scroll / snapping to settle. */
-export async function scrollAndSettle(page: Page, y: number, settleMs: number): Promise<number> {
-  await page.evaluate((target) => window.scrollTo(0, target), y);
-  let last = -1;
-  let stable = 0;
+/** Snapshot of everything that can still be moving after a scroll: position + probed layers. */
+async function motionFingerprint(page: Page): Promise<string> {
+  return page.evaluate(
+    (selectors) => {
+      const parts: string[] = [String(window.scrollY)];
+      for (const sel of selectors) {
+        const el = document.querySelector(sel);
+        if (el) {
+          const cs = getComputedStyle(el);
+          parts.push(`${cs.opacity}|${cs.transform}`);
+        }
+      }
+      const lenis = (window as unknown as { lenis?: { isScrolling?: unknown } }).lenis;
+      parts.push(String(lenis?.isScrolling ?? false));
+      return parts.join(';');
+    },
+    PROBED_LAYERS as unknown as string[],
+  );
+}
+
+/**
+ * Jumps to `y` and waits until scroll position, Lenis and every probed layer have been unchanged
+ * for `quietMs`. The quiet window must be longer than any snap delay (Lenis snap ≈ 500 ms after
+ * scroll end) so a snapping page gets the chance to snap before we sample.
+ */
+export async function scrollAndSettle(
+  page: Page,
+  y: number,
+  quietMs: number,
+  timeoutMs = quietMs + 6000,
+): Promise<{ actualY: number; settled: boolean }> {
+  await page.evaluate((target) => {
+    const lenis = (
+      window as unknown as {
+        lenis?: { scrollTo?: (y: number, o: { immediate: boolean; force: boolean }) => void };
+      }
+    ).lenis;
+    if (typeof lenis?.scrollTo === 'function')
+      lenis.scrollTo(target, { immediate: true, force: true });
+    else window.scrollTo({ top: target, behavior: 'instant' });
+  }, y);
   const started = Date.now();
-  while (Date.now() - started < settleMs + 3000) {
+  let last = await motionFingerprint(page);
+  let quietSince = Date.now();
+  while (Date.now() - started < timeoutMs) {
     await sleep(100);
-    const now = await page.evaluate(() => window.scrollY);
-    stable = now === last ? stable + 1 : 0;
-    last = now;
-    if (stable >= 3 && Date.now() - started >= settleMs) break;
+    const now = await motionFingerprint(page);
+    if (now !== last) {
+      last = now;
+      quietSince = Date.now();
+    } else if (Date.now() - quietSince >= quietMs) {
+      return { actualY: await page.evaluate(() => window.scrollY), settled: true };
+    }
   }
-  return last;
+  console.warn(`page still moving ${timeoutMs} ms after scrolling to ${y}`);
+  return { actualY: await page.evaluate(() => window.scrollY), settled: false };
 }
 
 export async function sampleLayers(
@@ -134,9 +214,15 @@ export async function sampleLayers(
           transform: cs.transform,
         };
       }
+      const activeToken = /(^|[-_])(is-)?(active|current)$/;
       const items = [...document.querySelectorAll('.rail__item')];
-      const active = items.find((el) => [...el.classList].some((c) => /active|current/.test(c)));
-      return { activeRail: active?.textContent?.trim() ?? null, layers };
+      const active = items.find(
+        (el) =>
+          el.getAttribute('aria-current') !== null ||
+          el.querySelector('[aria-current]') !== null ||
+          [...el.classList].some((c) => activeToken.test(c) && !/inactive/.test(c)),
+      );
+      return { activeRail: active?.textContent?.trim().replace(/\s+/g, ' ') ?? null, layers };
     },
     PROBED_LAYERS as unknown as string[],
   );
@@ -157,4 +243,11 @@ export function parseArgs(argv: string[]): Record<string, string> {
     }
   }
   return out;
+}
+
+export function positiveNumber(value: string | undefined, fallback: number, name: string): number {
+  if (value === undefined) return fallback;
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) throw new Error(`--${name} must be a positive number`);
+  return n;
 }

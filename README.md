@@ -32,12 +32,14 @@ rebuild keeps the original's runway and layer class names so the same scripts ca
 npm run capture:reference -- --url https://www.positionxero.com/experience --out reference-out/original
 # 2. Capture the build
 npm run build && npm run preview &
-npm run capture:reference -- --url http://localhost:4173/experience --out reference-out/build
-# 3. Compare (SSIM ≥ 0.97, opacity Δ ≤ 0.05, runway heights ±1 %, snap ±2 %)
+npm run capture:reference -- --url "http://localhost:4173/experience?capture" --out reference-out/build
+# 3. Compare (SSIM ≥ 0.97, opacity/transform within ±2 % scroll progress, runway heights ±1 px per vh, snap ±2 %)
 npm run compare:reference -- --ref reference-out/original --build reference-out/build --out reference-out/report
 ```
 
-Captures go to `reference-out/`, which is git-ignored.
+Captures go to `reference-out/`, which is git-ignored. Each run clears its own viewport folders, and
+anything missing on the build side counts as a failure. `--hide-canvas` hides WebGL/2D canvases for
+DOM-only screenshot comparisons, since the original's shaders can't be frozen.
 
 ## Deploy
 
