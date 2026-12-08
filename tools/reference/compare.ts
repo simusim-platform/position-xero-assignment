@@ -11,12 +11,14 @@
  * Anything missing on the build side is a failure, never a silent skip.
  */
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
 import { ssim } from 'ssim.js';
 import {
+  MIN_SETTLE_MS,
+  VIEWPORTS,
   parseArgs,
   positiveNumber,
   type CaptureMeta,
@@ -41,6 +43,7 @@ const ROTATE_MAX_DEG = 1;
 type Kind =
   | 'missing'
   | 'extra'
+  | 'setup'
   | 'runway'
   | 'screenshot'
   | 'opacity'
@@ -56,6 +59,8 @@ interface Finding {
 }
 
 const findings: Finding[] = [];
+const warnings: string[] = [];
+const runs: string[] = [];
 const scores: {
   viewport: string;
   file: string;
@@ -78,23 +83,25 @@ async function pngsIn(dir: string): Promise<string[]> {
 interface Decomposed {
   tx: number;
   ty: number;
-  scale: number;
+  sx: number;
+  sy: number;
   rotate: number;
 }
 
 function decompose(transform: string): Decomposed {
-  const nums = transform.match(/-?[\d.]+(?:e-?\d+)?/g)?.map(Number) ?? [];
-  let a = 1;
-  let b = 0;
-  let tx = 0;
-  let ty = 0;
-  if (transform.startsWith('matrix3d') && nums.length >= 16) {
-    [a, b] = [nums[1] ?? 1, nums[2] ?? 0]; // first number is the "3" of matrix3d
-    [tx, ty] = [nums[13] ?? 0, nums[14] ?? 0];
-  } else if (transform.startsWith('matrix') && nums.length >= 6) {
-    [a, b, tx, ty] = [nums[0] ?? 1, nums[1] ?? 0, nums[4] ?? 0, nums[5] ?? 0];
-  }
-  return { tx, ty, scale: Math.hypot(a, b), rotate: (Math.atan2(b, a) * 180) / Math.PI };
+  const inner = /\(([^)]*)\)/.exec(transform)?.[1];
+  const m = inner?.split(',').map((v) => Number(v.trim())) ?? [];
+  // 2D: matrix(a, b, c, d, e, f) · 3D: matrix3d(m0..m15), column-major.
+  const [a = 1, b = 0, c = 0, d = 1, tx = 0, ty = 0] =
+    m.length === 16 ? [m[0], m[1], m[4], m[5], m[12], m[13]] : m.length === 6 ? m : [];
+  const sx = Math.hypot(a, b);
+  return {
+    tx,
+    ty,
+    sx,
+    sy: sx === 0 ? 0 : (a * d - b * c) / sx,
+    rotate: (Math.atan2(b, a) * 180) / Math.PI,
+  };
 }
 
 const effectiveOpacity = (l: LayerSample | null) =>
@@ -141,18 +148,41 @@ function matchesWithSlack(
   return { ok: best !== null && Math.abs(best - target) <= tolerance, at: best };
 }
 
-const viewports = existsSync(refDir)
-  ? (await readdir(refDir)).filter((f) => f.startsWith('meta-')).map((f) => f.slice(5, -5))
-  : [];
-if (viewports.length === 0) add('missing', '-', refDir, 'reference capture has no meta-*.json');
+await rm(outDir, { recursive: true, force: true });
+await mkdir(outDir, { recursive: true });
+
+// Every viewport in the plan is compared unless a subset is asked for explicitly.
+const viewports = args.viewports?.split(',') ?? Object.keys(VIEWPORTS);
 
 for (const vp of viewports) {
   const refMeta = await readJson<CaptureMeta>(join(refDir, `meta-${vp}.json`));
-  if (!refMeta) continue;
+  if (!refMeta) {
+    add('missing', vp, `meta-${vp}.json`, 'no reference capture for this viewport');
+    continue;
+  }
   const buildMeta = await readJson<CaptureMeta>(join(buildDir, `meta-${vp}.json`));
   if (!buildMeta) {
     add('missing', vp, `meta-${vp}.json`, 'no build capture for this viewport');
     continue;
+  }
+  runs.push(
+    `${vp}: ref ${refMeta.url} @ ${refMeta.capturedAt} · build ${buildMeta.url} @ ${buildMeta.capturedAt}`,
+  );
+  for (const [side, meta] of [
+    ['reference', refMeta],
+    ['build', buildMeta],
+  ] as const) {
+    if (!(meta.settleMs >= MIN_SETTLE_MS)) {
+      add(
+        'setup',
+        vp,
+        side,
+        `settle ${meta.settleMs} ms < ${MIN_SETTLE_MS} ms; snaps may be missed`,
+      );
+    }
+  }
+  if (refMeta.hideCanvas !== buildMeta.hideCanvas) {
+    add('setup', vp, 'hide-canvas', 'one side hid canvases and the other did not');
   }
 
   // ---- Runways -------------------------------------------------------------------------------
@@ -197,12 +227,23 @@ for (const vp of viewports) {
     add('missing', vp, 'screenshots', 'reference has none');
   if (refMeta.screenshots && !buildMeta.screenshots)
     add('missing', vp, 'screenshots', 'build captured with --no-shots');
-  for (const file of buildShots)
-    if (!refShots.includes(file)) add('extra', vp, file, 'no reference screenshot');
+  // The number of tail shots depends on page height, so a last shot that only exists on one
+  // side is a warning when the counts differ by one; a height mismatch is caught above anyway.
+  const tails = (list: string[]) => list.filter((f) => f.startsWith('tail-bottom-'));
+  const lastTailSlack = Math.abs(tails(refShots).length - tails(buildShots).length) === 1;
+  const lastTail = [...tails(refShots), ...tails(buildShots)].sort().at(-1);
+  const isSlackTail = (f: string) => lastTailSlack && f === lastTail;
+  for (const file of buildShots) {
+    if (refShots.includes(file)) continue;
+    if (isSlackTail(file)) warnings.push(`${vp}: ${file} only in build (page-height rounding)`);
+    else add('extra', vp, file, 'no reference screenshot');
+  }
   await mkdir(join(outDir, vp), { recursive: true });
   for (const file of refShots) {
     if (!buildShots.includes(file)) {
-      add('missing', vp, file, 'no build screenshot');
+      if (isSlackTail(file))
+        warnings.push(`${vp}: ${file} only in reference (page-height rounding)`);
+      else add('missing', vp, file, 'no build screenshot');
       continue;
     }
     const a = PNG.sync.read(await readFile(join(refDir, vp, file)));
@@ -249,6 +290,9 @@ for (const vp of viewports) {
     continue;
   }
   if (ref.samples.length === 0) add('missing', vp, 'probe', 'reference probe has no samples');
+  if (ref.samples.length > 0 && ref.samples.every((x) => x.activeRail === null)) {
+    warnings.push(`${vp}: no active rail item found in the reference, so the rail check is moot`);
+  }
 
   for (const s of [...ref.samples, ...build.samples]) {
     if (!s.settled)
@@ -290,6 +334,11 @@ for (const vp of viewports) {
         add('missing', vp, `${subject} ${sel}`, 'layer missing');
         continue;
       }
+      if (layer.looping || t.layers[sel]?.looping) {
+        const note = `${vp}: ${sel} loops forever, so its opacity/transform are not compared`;
+        if (!warnings.includes(note)) warnings.push(note);
+        continue;
+      }
       const target = effectiveOpacity(layer);
       const op = matchesWithSlack(curve, s.percent, target, OPACITY_MAX_DELTA, (x) =>
         effectiveOpacity(x.layers[sel] ?? null),
@@ -308,7 +357,8 @@ for (const vp of viewports) {
       const checks: [keyof Decomposed, number][] = [
         ['tx', TRANSLATE_MAX_RATIO * vpHeight],
         ['ty', TRANSLATE_MAX_RATIO * vpHeight],
-        ['scale', SCALE_MAX_DELTA],
+        ['sx', SCALE_MAX_DELTA],
+        ['sy', SCALE_MAX_DELTA],
         ['rotate', ROTATE_MAX_DEG],
       ];
       for (const [key, tol] of checks) {
@@ -328,8 +378,11 @@ for (const vp of viewports) {
 if (scores.length === 0 && comparedSamples === 0) add('missing', '-', '-', 'nothing was compared');
 
 const pass = findings.length === 0;
-await mkdir(outDir, { recursive: true });
-await writeFile(join(outDir, 'report.json'), JSON.stringify({ pass, findings, scores }, null, 2));
+const worst = [...scores].sort((x, y) => x.minLocalSsim - y.minLocalSsim);
+await writeFile(
+  join(outDir, 'report.json'),
+  JSON.stringify({ pass, findings, warnings, runs, scores }, null, 2),
+);
 const lines = [
   `# Fidelity report: ${pass ? 'PASS' : 'FAIL'}`,
   '',
@@ -337,19 +390,23 @@ const lines = [
   '',
   `Screenshots compared: ${scores.length} · probe samples compared: ${comparedSamples} · findings: ${findings.length}`,
   '',
+  ...runs.map((r) => `- ${r}`),
+  '',
+  ...(warnings.length ? ['**Warnings**', '', ...warnings.map((w) => `- ${w}`), ''] : []),
   '| Kind | Viewport | Subject | Detail |',
   '|---|---|---|---|',
   ...findings.map((f) => `| ${f.kind} | ${f.viewport} | ${f.subject} | ${f.detail} |`),
   '',
-  '## Screenshot scores',
+  '## Screenshot scores (worst local SSIM first: check these by eye)',
   '',
   '| Viewport | File | SSIM | Min local SSIM | Pixels differing |',
   '|---|---|---|---|---|',
-  ...scores.map(
+  ...worst.map(
     (s) =>
       `| ${s.viewport} | ${s.file} | ${s.ssim} | ${s.minLocalSsim} | ${(s.diffRatio * 100).toFixed(1)}% |`,
   ),
 ];
 await writeFile(join(outDir, 'report.md'), lines.join('\n') + '\n');
 console.log(lines.slice(0, 5).join('\n'));
+for (const w of warnings) console.warn(`warning: ${w}`);
 process.exitCode = pass ? 0 : 1;

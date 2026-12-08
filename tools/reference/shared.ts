@@ -66,6 +66,8 @@ export interface LayerSample {
   visibility: string;
   display: string;
   transform: string;
+  /** Runs an infinite animation, so opacity/transform are a random phase, not scroll-driven. */
+  looping: boolean;
 }
 
 export interface ProbeSample {
@@ -87,6 +89,8 @@ export interface CaptureMeta {
   documentHeight: number;
   runways: RunwayInfo[];
   screenshots: boolean;
+  settleMs: number;
+  hideCanvas: boolean;
   capturedAt: string;
 }
 
@@ -95,6 +99,12 @@ export interface ProbeFile {
   viewport: ViewportName;
   samples: ProbeSample[];
 }
+
+/**
+ * Minimum quiet time before a sample counts as settled. Must exceed the original's snap delay
+ * (Lenis/ScrollTrigger snap fires ~500 ms after scrolling stops) plus a margin.
+ */
+export const MIN_SETTLE_MS = 800;
 
 export const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -116,11 +126,11 @@ export async function waitForReady(page: Page, timeout = 25_000): Promise<void> 
 
 export async function listRunways(page: Page): Promise<RunwayInfo[]> {
   const runways = await page.evaluate(() =>
-    [...document.querySelectorAll<HTMLElement>('section.runway')].map((el) => {
+    [...document.querySelectorAll<HTMLElement>('section[class*="runway--"]')].map((el) => {
       const modifiers = [...el.classList].filter((c) => c.startsWith('runway--'));
       const rect = el.getBoundingClientRect();
       return {
-        name: (modifiers.at(-1) ?? 'runway--unknown').replace('runway--', ''),
+        name: (modifiers[0] ?? 'runway--unknown').replace('runway--', ''),
         top: Math.round(rect.top + window.scrollY),
         height: Math.round(rect.height),
         vh: rect.height / window.innerHeight,
@@ -136,21 +146,28 @@ export async function listRunways(page: Page): Promise<RunwayInfo[]> {
   });
 }
 
-/** Snapshot of everything that can still be moving after a scroll: position + probed layers. */
-async function motionFingerprint(page: Page): Promise<string> {
+/**
+ * What can still be moving after a scroll. `scroll` covers position and Lenis; `layers` covers
+ * scroll-driven (e.g. scrubbed) styles of probed layers, skipping layers that run an infinite
+ * animation (a pulsing hint never stops, and the original can't be told to stop it).
+ */
+async function motionFingerprint(page: Page): Promise<{ scroll: string; layers: string }> {
   return page.evaluate(
     (selectors) => {
-      const parts: string[] = [String(window.scrollY)];
+      const lenis = (window as unknown as { lenis?: { isScrolling?: unknown } }).lenis;
+      const scroll = `${window.scrollY}|${String(lenis?.isScrolling ?? false)}`;
+      const parts: string[] = [];
       for (const sel of selectors) {
         const el = document.querySelector(sel);
-        if (el) {
-          const cs = getComputedStyle(el);
-          parts.push(`${cs.opacity}|${cs.transform}`);
-        }
+        if (!el) continue;
+        const infinite = el
+          .getAnimations({ subtree: false })
+          .some((a) => a.effect?.getTiming().iterations === Infinity);
+        if (infinite) continue;
+        const cs = getComputedStyle(el);
+        parts.push(`${cs.opacity}|${cs.transform}`);
       }
-      const lenis = (window as unknown as { lenis?: { isScrolling?: unknown } }).lenis;
-      parts.push(String(lenis?.isScrolling ?? false));
-      return parts.join(';');
+      return { scroll, layers: parts.join(';') };
     },
     PROBED_LAYERS as unknown as string[],
   );
@@ -165,7 +182,7 @@ export async function scrollAndSettle(
   page: Page,
   y: number,
   quietMs: number,
-  timeoutMs = quietMs + 6000,
+  timeoutMs = quietMs + 3000,
 ): Promise<{ actualY: number; settled: boolean }> {
   await page.evaluate((target) => {
     const lenis = (
@@ -179,19 +196,22 @@ export async function scrollAndSettle(
   }, y);
   const started = Date.now();
   let last = await motionFingerprint(page);
-  let quietSince = Date.now();
+  let scrollQuietSince = Date.now();
+  let layersQuietSince = Date.now();
   while (Date.now() - started < timeoutMs) {
     await sleep(100);
     const now = await motionFingerprint(page);
-    if (now !== last) {
-      last = now;
-      quietSince = Date.now();
-    } else if (Date.now() - quietSince >= quietMs) {
-      return { actualY: await page.evaluate(() => window.scrollY), settled: true };
-    }
+    if (now.scroll !== last.scroll) scrollQuietSince = Date.now();
+    if (now.layers !== last.layers) layersQuietSince = Date.now();
+    last = now;
+    const t = Date.now();
+    if (t - scrollQuietSince >= quietMs && t - layersQuietSince >= quietMs) break;
   }
-  console.warn(`page still moving ${timeoutMs} ms after scrolling to ${y}`);
-  return { actualY: await page.evaluate(() => window.scrollY), settled: false };
+  // Scroll position must be stable (that is what catches snapping). Layers still easing after
+  // the timeout are sampled as they are; the reference is captured the same way.
+  const settled = Date.now() - scrollQuietSince >= quietMs;
+  if (!settled) console.warn(`scroll still moving ${timeoutMs} ms after scrolling to ${y}`);
+  return { actualY: await page.evaluate(() => window.scrollY), settled };
 }
 
 export async function sampleLayers(
@@ -208,18 +228,22 @@ export async function sampleLayers(
         }
         const cs = getComputedStyle(el);
         layers[sel] = {
+          looping: el
+            .getAnimations({ subtree: false })
+            .some((an) => an.effect?.getTiming().iterations === Infinity),
           opacity: Number(cs.opacity),
           visibility: cs.visibility,
           display: cs.display,
           transform: cs.transform,
         };
       }
+      // No named helpers in here: the bundler would wrap them in a __name() the page lacks.
       const activeToken = /(^|[-_])(is-)?(active|current)$/;
       const items = [...document.querySelectorAll('.rail__item')];
       const active = items.find(
         (el) =>
-          el.getAttribute('aria-current') !== null ||
-          el.querySelector('[aria-current]') !== null ||
+          !['', 'false', null].includes(el.getAttribute('aria-current')) ||
+          el.querySelector('[aria-current]:not([aria-current="false"])') !== null ||
           [...el.classList].some((c) => activeToken.test(c) && !/inactive/.test(c)),
       );
       return { activeRail: active?.textContent?.trim().replace(/\s+/g, ' ') ?? null, layers };
@@ -245,9 +269,14 @@ export function parseArgs(argv: string[]): Record<string, string> {
   return out;
 }
 
-export function positiveNumber(value: string | undefined, fallback: number, name: string): number {
+export function positiveNumber(
+  value: string | undefined,
+  fallback: number,
+  name: string,
+  min = Number.MIN_VALUE,
+): number {
   if (value === undefined) return fallback;
   const n = Number(value);
-  if (!Number.isFinite(n) || n <= 0) throw new Error(`--${name} must be a positive number`);
+  if (!Number.isFinite(n) || n < min) throw new Error(`--${name} must be a number ≥ ${min}`);
   return n;
 }
