@@ -68,19 +68,33 @@ test.describe('WebGL stage', () => {
       .toBe(0);
   });
 
-  test('keeps the page alive if the WebGL context is lost', async ({ page }) => {
+  test('survives losing and regaining the WebGL context', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto('/experience');
     await page.evaluate(() => window.__px?.stage?.ready);
-    const prevented = await page.evaluate(() => {
-      const canvas = document.querySelector('#gl-canvas canvas');
-      const event = new Event('webglcontextlost', { cancelable: true });
-      canvas?.dispatchEvent(event);
-      return event.defaultPrevented;
+    const lost = await page.evaluate(() => {
+      const gl = window.__px?.stage?.renderer.getContext();
+      const ext = gl?.getExtension('WEBGL_lose_context');
+      if (!ext) return false;
+      (window as unknown as { __lose: WEBGL_lose_context }).__lose = ext;
+      ext.loseContext();
+      return true;
     });
-    expect(prevented).toBe(true);
+    test.skip(!lost, 'WEBGL_lose_context unavailable');
     await page.waitForTimeout(300);
+    await page.evaluate(() =>
+      (window as unknown as { __lose: WEBGL_lose_context }).__lose.restoreContext(),
+    );
+    // Frames keep rendering after the restore: the reveal tween still reaches the end.
+    await expect
+      .poll(() => page.evaluate(() => window.__px?.stage?.animator.get('loaded') ?? -1), {
+        timeout: 25_000,
+      })
+      .toBe(1);
+    expect(
+      await page.evaluate(() => window.__px?.stage?.renderer.getContext().isContextLost()),
+    ).toBe(false);
     expect(errors).toEqual([]);
   });
 });

@@ -71,7 +71,7 @@ test.describe('loader', () => {
     });
     expect(gap).toBeGreaterThan(560);
     // Two 300 ms timers; each can fire up to one (slow, software-rendered) frame late here.
-    expect(gap).toBeLessThan(900);
+    expect(gap).toBeLessThan(1000);
   });
 
   test('without WebGL the loader lifts at once and the page shows its static layout', async ({

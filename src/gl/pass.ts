@@ -10,6 +10,7 @@ import {
   WebGLRenderTarget,
   type IUniform,
   type RenderTargetOptions,
+  UnsignedByteType,
   type WebGLRenderer,
 } from 'three';
 import { FULLSCREEN_VERTEX } from './shaders/common';
@@ -55,12 +56,21 @@ export class FullscreenPass<U extends Uniforms = Uniforms> {
   }
 }
 
-/** Half-float, linearly filtered render target, as all of the stage's buffers are. */
+/**
+ * Whether the device can render into half-float buffers. Set once by the stage; without
+ * support the buffers fall back to 8-bit (bloom loses some headroom but nothing breaks).
+ */
+let halfFloat = true;
+export function setHalfFloatSupport(supported: boolean): void {
+  halfFloat = supported;
+}
+
+/** Half-float (when supported), linearly filtered render target, as all the stage's buffers are. */
 export function createTarget(options: RenderTargetOptions = {}): WebGLRenderTarget {
   return new WebGLRenderTarget(1, 1, {
     minFilter: LinearFilter,
     magFilter: LinearFilter,
-    type: HalfFloatType,
+    type: halfFloat ? HalfFloatType : UnsignedByteType,
     depthBuffer: false,
     ...options,
   });

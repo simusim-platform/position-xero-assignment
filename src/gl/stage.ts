@@ -21,7 +21,7 @@ import {
 } from 'three';
 import { Animator, easeOutCubic } from './animator';
 import { Lerper } from './lerper';
-import { FullscreenPass, createTarget } from './pass';
+import { FullscreenPass, createTarget, setHalfFloatSupport } from './pass';
 import {
   BLUR_FRAGMENT,
   FINAL_FRAGMENT,
@@ -122,13 +122,24 @@ export class Stage {
   private baseFov = 45;
   private pointerNdc = new Vector2();
   private cameraOffset = new Vector2();
+  private cameraTarget = new Vector2();
   private blendedProjection = new Matrix4();
   private wipe = 0;
   private wipeBlur = 0;
   private thumbsCleared = false;
   private onPointer = (e: PointerEvent) => this.setPointer(e.clientX, e.clientY);
-  private onVisibility = () => this.setRunning(!document.hidden);
-  private onContextLost = (e: Event) => e.preventDefault();
+  private onVisibility = () => this.setRunning(!document.hidden && !this.contextLost);
+  /** Stop drawing while the GPU context is gone (drawing then throws), resume on restore. */
+  private contextLost = false;
+  private onContextLost = (e: Event) => {
+    e.preventDefault();
+    this.contextLost = true;
+    this.setRunning(false);
+  };
+  private onContextRestored = () => {
+    this.contextLost = false;
+    this.setRunning(!document.hidden);
+  };
 
   private targets!: Targets;
   private passes!: ReturnType<typeof createPasses>;
@@ -146,6 +157,8 @@ export class Stage {
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.domElement.setAttribute('aria-hidden', 'true');
     container.appendChild(renderer.domElement);
+    const gl = renderer.extensions;
+    setHalfFloatSupport(gl.has('EXT_color_buffer_float') || gl.has('EXT_color_buffer_half_float'));
 
     this.animator.register('loaded', 0);
     this.animator.register('kvZoom', 1);
@@ -172,10 +185,10 @@ export class Stage {
     window.addEventListener('pointermove', this.onPointer, { passive: true });
     document.addEventListener('visibilitychange', this.onVisibility);
     renderer.domElement.addEventListener('webglcontextlost', this.onContextLost);
+    renderer.domElement.addEventListener('webglcontextrestored', this.onContextRestored);
     this.resize();
 
-    const compiled = this.precompile();
-    this.ready = Promise.race([compiled, new Promise((r) => window.setTimeout(r, COMPILE_TIMEOUT))])
+    this.ready = this.precompile()
       .then(() => {
         this.clock.start();
         this.started = true;
@@ -202,10 +215,14 @@ export class Stage {
 
   /** Use the loader's finished drawing as the frame the scene grows out of. */
   setLoaderTexture(canvas: HTMLCanvasElement): void {
+    // Tagged sRGB and written out unconverted, exactly as the original does; the hand-off
+    // frame then matches the 2D loader pixel for pixel (checked in review).
     const texture = new CanvasTexture(canvas);
     texture.colorSpace = SRGBColorSpace;
     texture.flipY = true;
-    this.passes.final.uniforms.uLoaderTex.value = texture;
+    const uniform = this.passes.final.uniforms.uLoaderTex;
+    uniform.value.dispose();
+    uniform.value = texture;
   }
 
   setScrollState(state: Partial<ScrollState>): void {
@@ -266,8 +283,10 @@ export class Stage {
     const { width: pw, height: ph } = this.pixelSize();
     const t = this.targets;
     for (const target of [t.main, t.mission, t.service, t.thumbs, t.mixed]) target.setSize(pw, ph);
-    t.bloomA.setSize(pw / 4, ph / 4);
-    t.bloomB.setSize(pw / 4, ph / 4);
+    const qw = Math.max(1, Math.floor(pw / 4));
+    const qh = Math.max(1, Math.floor(ph / 4));
+    t.bloomA.setSize(qw, qh);
+    t.bloomB.setSize(qw, qh);
     this.passes.mix.uniforms.uResolution.value.set(pw, ph);
     this.passes.final.uniforms.uScreenAspectRatio.value = aspect;
     this.wake.setAspect(aspect);
@@ -279,9 +298,11 @@ export class Stage {
     window.removeEventListener('pointermove', this.onPointer);
     document.removeEventListener('visibilitychange', this.onVisibility);
     this.renderer.domElement.removeEventListener('webglcontextlost', this.onContextLost);
+    this.renderer.domElement.removeEventListener('webglcontextrestored', this.onContextRestored);
     for (const layer of this.layers) layer.dispose?.();
     for (const target of Object.values(this.targets)) target.dispose();
     for (const pass of Object.values(this.passes)) pass.dispose();
+    this.passes.final.uniforms.uLoaderTex.value.dispose();
     this.wake.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
@@ -304,8 +325,18 @@ export class Stage {
     this.frame();
   };
 
-  /** Compile every shader up front by running one frame with render() swapped for compile. */
-  private precompile(): Promise<unknown> {
+  /**
+   * Compile every shader up front by running one frame with render() swapped for compile.
+   * Resolves when done or after COMPILE_TIMEOUT. Call again after adding layers.
+   */
+  precompile(): Promise<unknown> {
+    return Promise.race([
+      this.compileOnce(),
+      new Promise((resolve) => window.setTimeout(resolve, COMPILE_TIMEOUT)),
+    ]);
+  }
+
+  private compileOnce(): Promise<unknown> {
     const renderer = this.renderer;
     const render = renderer.render.bind(renderer);
     const pending: Promise<unknown>[] = [];
@@ -331,10 +362,8 @@ export class Stage {
     // Camera rig: drift toward the pointer; on the first screen sit slightly closer and tighter.
     const zoom = this.animator.get('kvZoom');
     const follow = this.pointerFollow;
-    this.cameraOffset.lerp(
-      new Vector2(this.pointerNdc.x * 0.5 * follow, this.pointerNdc.y * 0.5 * follow),
-      Math.min(3 * dt, 1),
-    );
+    this.cameraTarget.set(this.pointerNdc.x * 0.5 * follow, this.pointerNdc.y * 0.5 * follow);
+    this.cameraOffset.lerp(this.cameraTarget, Math.min(3 * dt, 1));
     this.camera.position.set(this.cameraOffset.x, this.cameraOffset.y, 10 - zoom * 0.5);
     this.camera.fov = this.baseFov - zoom * 4;
     this.camera.updateProjectionMatrix();
