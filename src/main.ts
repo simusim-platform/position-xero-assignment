@@ -7,6 +7,7 @@ import './styles/rail.css';
 import './styles/runways.css';
 import './styles/stage.css';
 import './styles/loader.css';
+import './styles/kv.css';
 import './styles/ledger.css';
 import './styles/outro.css';
 import './styles/footer.css';
@@ -15,6 +16,8 @@ import { createScrollEngine, type ScrollEngine } from './scroll/engine';
 import { initScrollChrome, readState } from './scroll/chrome';
 import { bootLoader, type LoaderBoot } from './loader/boot';
 import { Stage } from './gl/stage';
+import { HeroLayer } from './gl/hero/hero';
+import { initKvLayers, worksTitleProgress } from './ui/kv';
 
 /** Without WebGL (or with reduced motion) the page drops the 3D stage for a static layout. */
 function useFallback(boot: LoaderBoot): void {
@@ -31,6 +34,7 @@ function main(): void {
   initSideMenu();
   const engine = createScrollEngine();
   initScrollChrome(engine);
+  initKvLayers(engine);
 
   let stage: Stage | null = null;
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -44,6 +48,9 @@ function main(): void {
       useFallback(loader);
     } else {
       const s = stage;
+      // Layers go in before the warm-up frame (next microtask) so their shaders compile too.
+      // `?no-scenes` leaves them out: tests that time the loader and scroll use it.
+      if (!new URLSearchParams(window.location.search).has('no-scenes')) s.add(new HeroLayer(s));
       connectStage(s, engine);
       void loader.finish(s.ready, {
         beforeHide: (l) => s.setLoaderTexture(l.snapshot()),
@@ -61,7 +68,11 @@ function main(): void {
 function connectStage(stage: Stage, engine: ScrollEngine): void {
   engine.subscribe((frame, runways) => {
     const vh = window.innerHeight;
-    stage.setScrollState({ page: frame.y / vh, velocity: frame.velocity });
+    stage.setScrollState({
+      page: frame.y / vh,
+      velocity: frame.velocity,
+      worksTitle: worksTitleProgress(runways, frame.y, vh),
+    });
     stage.changeSection(readState(frame.y, vh, runways).section);
   });
   let timer = 0;
