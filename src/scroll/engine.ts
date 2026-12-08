@@ -1,0 +1,106 @@
+/**
+ * Scroll engine: Lenis smooth scrolling driven from GSAP's ticker, with ScrollTrigger kept in
+ * step. Everything that reacts to scroll subscribes here, so there is one source of truth for
+ * the scroll position and one animation loop.
+ */
+import Lenis from 'lenis';
+import { gsap } from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { RunwayRegistry } from './registry';
+
+gsap.registerPlugin(ScrollTrigger);
+
+export interface ScrollFrame {
+  /** Current (smoothed) scroll position. */
+  y: number;
+  /** 1 scrolling down, -1 scrolling up, 0 at rest. */
+  direction: number;
+  velocity: number;
+}
+
+type Listener = (frame: ScrollFrame, runways: RunwayRegistry) => void;
+
+export interface ScrollEngine {
+  lenis: Lenis | null;
+  runways: RunwayRegistry;
+  subscribe(listener: Listener): () => void;
+  /** Re-measure runways and notify listeners (after resize or content changes). */
+  refresh(): void;
+  destroy(): void;
+}
+
+const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+export function createScrollEngine(): ScrollEngine {
+  const runways = new RunwayRegistry();
+  const listeners = new Set<Listener>();
+  const frame: ScrollFrame = { y: window.scrollY, direction: 0, velocity: 0 };
+
+  const emit = () => {
+    for (const listener of listeners) listener(frame, runways);
+  };
+
+  // Reduced motion keeps native scrolling; listeners still run on scroll events.
+  const lenis = prefersReducedMotion()
+    ? null
+    : new Lenis({ autoRaf: false, lerp: 0.1, wheelMultiplier: 1, syncTouch: false });
+
+  const onNativeScroll = () => {
+    const y = window.scrollY;
+    frame.direction = y > frame.y ? 1 : y < frame.y ? -1 : 0;
+    frame.velocity = y - frame.y;
+    frame.y = y;
+    ScrollTrigger.update();
+    emit();
+  };
+
+  let tick: ((time: number) => void) | null = null;
+  if (lenis) {
+    lenis.on('scroll', (l: Lenis) => {
+      frame.y = l.scroll;
+      frame.direction = l.direction;
+      frame.velocity = l.velocity;
+      ScrollTrigger.update();
+      emit();
+    });
+    tick = (time: number) => lenis.raf(time * 1000);
+    gsap.ticker.add(tick);
+    gsap.ticker.lagSmoothing(0);
+  } else {
+    window.addEventListener('scroll', onNativeScroll, { passive: true });
+  }
+
+  const refresh = () => {
+    runways.measure();
+    ScrollTrigger.refresh();
+    frame.y = window.scrollY;
+    emit();
+  };
+
+  // Re-measure on resize (debounced) and once web fonts have settled.
+  let resizeTimer = 0;
+  const onResize = () => {
+    window.clearTimeout(resizeTimer);
+    resizeTimer = window.setTimeout(refresh, 150);
+  };
+  window.addEventListener('resize', onResize);
+  void document.fonts.ready.then(refresh);
+
+  return {
+    lenis,
+    runways,
+    subscribe(listener) {
+      listeners.add(listener);
+      listener(frame, runways);
+      return () => listeners.delete(listener);
+    },
+    refresh,
+    destroy() {
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('scroll', onNativeScroll);
+      if (tick) gsap.ticker.remove(tick);
+      lenis?.destroy();
+      listeners.clear();
+    },
+  };
+}

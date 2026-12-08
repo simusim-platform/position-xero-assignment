@@ -9,6 +9,9 @@
     <title>What We Can Build | Position Xero</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://images.unsplash.com/" />
+    <script>
+      document.documentElement.classList.add('js');
+    </script>
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
@@ -91,7 +94,7 @@
         </div>
       </div>
       <div class="rail" aria-hidden="true">
-        <div class="rail__item">
+        <div class="rail__item" data-rail="kv">
           <div class="rail__main">
             <span class="rail__line"></span><span class="rail__label">DEMAND</span>
           </div>
@@ -99,7 +102,7 @@
             <span class="rail__sub"></span><span class="rail__sub"></span>
           </div>
         </div>
-        <div class="rail__item">
+        <div class="rail__item" data-rail="works">
           <div class="rail__main">
             <span class="rail__line"></span><span class="rail__label">PROOF</span>
           </div>
@@ -107,7 +110,7 @@
             <span class="rail__sub"></span><span class="rail__sub"></span>
           </div>
         </div>
-        <div class="rail__item">
+        <div class="rail__item" data-rail="mission">
           <div class="rail__main">
             <span class="rail__line"></span><span class="rail__label">POSITION ZERO</span>
           </div>
@@ -115,7 +118,7 @@
             <span class="rail__sub"></span><span class="rail__sub"></span>
           </div>
         </div>
-        <div class="rail__item">
+        <div class="rail__item" data-rail="calc">
           <div class="rail__main">
             <span class="rail__line"></span><span class="rail__label">CALCULATOR</span>
           </div>
@@ -123,7 +126,7 @@
             <span class="rail__sub"></span><span class="rail__sub"></span>
           </div>
         </div>
-        <div class="rail__item">
+        <div class="rail__item" data-rail="vision">
           <div class="rail__main">
             <span class="rail__line"></span><span class="rail__label">METHOD</span>
           </div>
@@ -131,7 +134,7 @@
             <span class="rail__sub"></span><span class="rail__sub"></span>
           </div>
         </div>
-        <div class="rail__item">
+        <div class="rail__item" data-rail="service">
           <div class="rail__main">
             <span class="rail__line"></span><span class="rail__label">SERVICES</span>
           </div>
@@ -142,6 +145,21 @@
       </div>
     </div>
     <main id="main" class="main" tabindex="-1">
+      <!-- Scroll runways: empty spacers whose height sets how long each fixed scene stays on screen. -->
+      <div class="runways" aria-hidden="true">
+        <div class="runway runway--kv" data-runway="kv"></div>
+        <div class="runway runway--works-intro" data-runway="works-intro"></div>
+        <div class="runway runway--works" data-runway="works"></div>
+        <div class="runway runway--works-outro" data-runway="works-outro"></div>
+        <div class="runway runway--mission-in" data-runway="mission-in"></div>
+        <div class="runway runway--mission" data-runway="mission"></div>
+        <div class="runway runway--calc" data-runway="calc"></div>
+        <div class="runway runway--vision" data-runway="vision"></div>
+        <div class="runway runway--vision-out" data-runway="vision-out"></div>
+        <div class="runway runway--service-in" data-runway="service-in"></div>
+        <div class="runway runway--service" data-runway="service"></div>
+        <div class="runway runway--cognexa" data-runway="cognexa"></div>
+      </div>
       <section class="ledger" aria-label="What we do, who we do it for, and where">
         <section class="ledger__section" id="founders">
           <div class="ledger__inner">

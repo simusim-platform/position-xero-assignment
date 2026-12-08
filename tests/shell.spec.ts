@@ -75,8 +75,11 @@ test.describe('desktop chrome', () => {
     await expect(page.locator('.header__nav a')).toHaveCount(5);
     await expect(page.locator('.btn-contact')).toBeVisible();
     await expect(page.locator('.hamburger')).toBeHidden();
-    // The rail is laid out but stays transparent until a section is active (M2).
-    await expect(page.locator('.rail')).toHaveCSS('opacity', '0');
+    // At the top of the page the rail shows its first item as active.
+    await expect(page.locator('.rail__item[data-rail="kv"]')).toHaveAttribute(
+      'data-active',
+      'true',
+    );
   });
 });
 
