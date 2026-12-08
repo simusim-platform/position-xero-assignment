@@ -64,6 +64,21 @@ test.describe('works intro layers', () => {
     }
   });
 
+  test('stay in the page flow, visible, without the 3D stage', async ({ browser }) => {
+    const context = await browser.newContext({ reducedMotion: 'reduce' });
+    const page = await context.newPage();
+    await page.goto('/experience');
+    await expect(page.locator('body')).toHaveClass(/no-3d/);
+    for (const sel of ['.hero-layer', '.stakes-layer']) {
+      const layer = page.locator(sel);
+      await expect(layer).toHaveCSS('opacity', '1');
+      await expect(layer).toHaveCSS('position', 'relative');
+      await expect(layer).not.toHaveAttribute('inert', '');
+    }
+    await expect(page.locator('.hero-layer .hero__cta')).toBeVisible();
+    await context.close();
+  });
+
   test('carry the original copy, with the page’s only h1', async ({ page }) => {
     await page.goto('/experience?no-scenes');
     await expect(page.locator('h1')).toHaveCount(1);

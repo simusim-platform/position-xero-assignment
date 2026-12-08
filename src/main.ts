@@ -36,8 +36,6 @@ function main(): void {
   initSideMenu();
   const engine = createScrollEngine();
   initScrollChrome(engine);
-  initKvLayers(engine);
-  initWorksIntro(engine);
 
   let stage: Stage | null = null;
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -55,6 +53,9 @@ function main(): void {
       // `?no-scenes` leaves them out: tests that time the loader and scroll use it.
       if (!new URLSearchParams(window.location.search).has('no-scenes')) s.add(new HeroLayer(s));
       connectStage(s, engine);
+      // Scroll-faded copy runs only with the stage; the static layout leaves it in the flow.
+      initKvLayers(engine);
+      initWorksIntro(engine);
       void loader.finish(s.ready, {
         beforeHide: (l) => s.setLoaderTexture(l.snapshot()),
         afterHide: (playedIntro) => s.onLoadingComplete(playedIntro ? 3 : 1.2),

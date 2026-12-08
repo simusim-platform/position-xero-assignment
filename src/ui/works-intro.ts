@@ -31,8 +31,6 @@ export function initWorksIntro(engine: ScrollEngine): void {
   });
   if (layers.length === 0) return;
   engine.subscribe((frame, runways) => {
-    // The static (no-3D) layout shows both blocks in the flow; leave them alone there.
-    if (document.body.classList.contains('no-3d')) return;
     const p = worksTitleProgress(runways, frame.y, window.innerHeight);
     for (const layer of layers) {
       const opacity = fadeWindow(p, ...layer.window);
