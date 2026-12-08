@@ -39,7 +39,7 @@ in the middle of the page (e.g. mission, calc, vision).
 | 11  | `outro` (sticky)                    | Lottie X animation + glow canvas, offer, phones, reply note                                                                                                                              |
 | 12  | `footer`                            | 4 link columns, contact buttons, privacy, copyright                                                                                                                                      |
 
-Persistent chrome: header (logo, nav, WhatsApp CTA), **rail** (bottom section progress: Brand · Proof · Position Zero · Calculator · Method · Services), side menu (mobile), skip link.
+Persistent chrome: header (logo, nav, WhatsApp CTA), **rail** (bottom section progress: Demand · Proof · Position Zero · Calculator · Method · Services), side menu (mobile), skip link.
 
 ### 1.3 Responsive behaviour (observed)
 

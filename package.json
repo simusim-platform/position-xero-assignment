@@ -19,6 +19,9 @@
     "compare:reference": "tsx tools/reference/compare.ts"
   },
   "dependencies": {
+    "@fontsource/archivo": "5.3.1",
+    "@fontsource/ibm-plex-mono": "5.3.0",
+    "@fontsource/inter": "5.3.1",
     "gsap": "3.15.1",
     "lenis": "1.3.26",
     "lottie-web": "5.13.0",

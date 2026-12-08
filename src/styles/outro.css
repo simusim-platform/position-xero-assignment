@@ -1,0 +1,113 @@
+.outro {
+  position: relative;
+  z-index: 5;
+  height: 130vh;
+  background: var(--bg);
+}
+
+.outro__screen {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.outro__glow,
+.outro__lottie {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.outro__offer {
+  position: absolute;
+  top: 12vh;
+  left: var(--gutter);
+  z-index: 7;
+  max-width: min(28vw, 351px);
+}
+
+.outro__offer h2 {
+  margin-bottom: 22px;
+  font-family: var(--display);
+  font-size: clamp(28px, 2.9vw, 52px);
+  font-weight: 700;
+  line-height: 1.06;
+  letter-spacing: -0.02em;
+}
+
+.outro__offer p {
+  margin-bottom: 30px;
+  font-size: 15px;
+  line-height: 1.75;
+  color: var(--ink-05);
+}
+
+.hero__cta {
+  display: inline-block;
+  padding: 14px 26px;
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  color: var(--bg);
+  background: var(--heat);
+  border-radius: 999px;
+  transition:
+    background 0.3s,
+    color 0.3s;
+}
+
+.hero__cta:hover {
+  background: var(--fg);
+}
+
+.outro__offer .outro__phone {
+  margin: 22px 0 0;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.75;
+  letter-spacing: 0.08em;
+  color: var(--ink-15);
+}
+
+.outro__phone a {
+  color: var(--fg);
+}
+
+.outro__offer .outro__reply {
+  margin: 24px 0 0;
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1.75;
+  letter-spacing: 0.22em;
+  color: var(--ink-30);
+}
+
+#outro-mark {
+  position: absolute;
+  top: 50vh;
+  right: 6vw;
+  width: 15vw;
+  height: auto;
+  fill: #000;
+}
+
+@media (max-width: 768px) {
+  .outro {
+    height: 100vh;
+  }
+
+  .outro__offer {
+    right: var(--gutter);
+    max-width: none;
+  }
+
+  #outro-mark {
+    top: auto;
+    right: auto;
+    bottom: 6vh;
+    left: var(--gutter);
+    width: 88px;
+  }
+}
