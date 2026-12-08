@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.vercel/
+playwright-report/
+test-results/
+blob-report/
+# Reference captures of the original site are kept out of git
+reference-out/
+*.log
+.DS_Store
