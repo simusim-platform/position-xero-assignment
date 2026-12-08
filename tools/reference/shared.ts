@@ -66,8 +66,8 @@ export interface LayerSample {
   visibility: string;
   display: string;
   transform: string;
-  /** Runs an infinite animation, so opacity/transform are a random phase, not scroll-driven. */
-  looping: boolean;
+  /** Properties animated by an endless loop: their value is a random phase, not scroll-driven. */
+  loopingProps: ProbedProp[];
 }
 
 export interface ProbeSample {
@@ -91,6 +91,8 @@ export interface CaptureMeta {
   screenshots: boolean;
   settleMs: number;
   hideCanvas: boolean;
+  /** Screenshots taken while the page was still scrolling (e.g. mid-snap). */
+  unsettledShots: string[];
   capturedAt: string;
 }
 
@@ -146,44 +148,54 @@ export async function listRunways(page: Page): Promise<RunwayInfo[]> {
   });
 }
 
-/**
- * What can still be moving after a scroll. `scroll` covers position and Lenis; `layers` covers
- * scroll-driven (e.g. scrubbed) styles of probed layers, skipping layers that run an infinite
- * animation (a pulsing hint never stops, and the original can't be told to stop it).
- */
-async function motionFingerprint(page: Page): Promise<{ scroll: string; layers: string }> {
+/** Properties a probe compares. Transform-like animation keys all count as `transform`. */
+export type ProbedProp = 'opacity' | 'transform';
+
+type Fingerprint = { scroll: string; props: Record<string, string> };
+
+/** Scroll position + Lenis state, and each probed layer's opacity and transform. */
+async function motionFingerprint(page: Page): Promise<Fingerprint> {
   return page.evaluate(
     (selectors) => {
       const lenis = (window as unknown as { lenis?: { isScrolling?: unknown } }).lenis;
-      const scroll = `${window.scrollY}|${String(lenis?.isScrolling ?? false)}`;
-      const parts: string[] = [];
+      const props: Record<string, string> = {};
       for (const sel of selectors) {
         const el = document.querySelector(sel);
         if (!el) continue;
-        const infinite = el
-          .getAnimations({ subtree: false })
-          .some((a) => a.effect?.getTiming().iterations === Infinity);
-        if (infinite) continue;
         const cs = getComputedStyle(el);
-        parts.push(`${cs.opacity}|${cs.transform}`);
+        props[`${sel}|opacity`] = cs.opacity;
+        props[`${sel}|transform`] = cs.transform;
       }
-      return { scroll, layers: parts.join(';') };
+      return { scroll: `${window.scrollY}|${String(lenis?.isScrolling ?? false)}`, props };
     },
     PROBED_LAYERS as unknown as string[],
   );
 }
 
+export interface SettleResult {
+  actualY: number;
+  /** Scroll position was still for the whole quiet window. */
+  settled: boolean;
+  /** Layer properties still changing after scrolling stopped: loops run by CSS, GSAP or rAF. */
+  looping: Record<string, ProbedProp[]>;
+}
+
+const NUDGE_PX = 40;
+
 /**
- * Jumps to `y` and waits until scroll position, Lenis and every probed layer have been unchanged
- * for `quietMs`. The quiet window must be longer than any snap delay (Lenis snap ≈ 500 ms after
- * scroll end) so a snapping page gets the chance to snap before we sample.
+ * Moves to `y` the way a person would arrive there: jump to just above it, then a real wheel
+ * step. Snap plugins (Lenis Snap listens to wheel/touch input only) and scroll listeners then
+ * react exactly as they do for a visitor, on both sites alike. Then waits until the scroll
+ * position has been still for `quietMs`, which must be longer than any snap delay (~500 ms).
+ * Layer properties still changing after that are reported as looping rather than waited on.
  */
 export async function scrollAndSettle(
   page: Page,
   y: number,
   quietMs: number,
-  timeoutMs = quietMs + 3000,
-): Promise<{ actualY: number; settled: boolean }> {
+  timeoutMs = quietMs + 4000,
+): Promise<SettleResult> {
+  const nudge = Math.min(NUDGE_PX, Math.max(0, y));
   await page.evaluate((target) => {
     const lenis = (
       window as unknown as {
@@ -193,25 +205,42 @@ export async function scrollAndSettle(
     if (typeof lenis?.scrollTo === 'function')
       lenis.scrollTo(target, { immediate: true, force: true });
     else window.scrollTo({ top: target, behavior: 'instant' });
-  }, y);
+  }, y - nudge);
+  if (nudge > 0) {
+    const vp = page.viewportSize() ?? { width: 800, height: 600 };
+    await page.mouse.move(vp.width / 2, vp.height / 2);
+    await page.mouse.wheel(0, nudge);
+  }
+
   const started = Date.now();
   let last = await motionFingerprint(page);
   let scrollQuietSince = Date.now();
-  let layersQuietSince = Date.now();
+  const changedAt: Record<string, number> = {};
+  const layersQuiet = (t: number) => Object.values(changedAt).every((at) => t - at >= quietMs);
   while (Date.now() - started < timeoutMs) {
     await sleep(100);
     const now = await motionFingerprint(page);
-    if (now.scroll !== last.scroll) scrollQuietSince = Date.now();
-    if (now.layers !== last.layers) layersQuietSince = Date.now();
-    last = now;
     const t = Date.now();
-    if (t - scrollQuietSince >= quietMs && t - layersQuietSince >= quietMs) break;
+    if (now.scroll !== last.scroll) scrollQuietSince = t;
+    for (const [key, value] of Object.entries(now.props)) {
+      if (last.props[key] !== value) changedAt[key] = t;
+    }
+    last = now;
+    const scrollQuietFor = t - scrollQuietSince;
+    // Done when everything is still, or when scrolling has stopped long enough that anything
+    // still moving is clearly not easing towards a scroll-driven value.
+    if (scrollQuietFor >= quietMs && (layersQuiet(t) || scrollQuietFor >= quietMs + 1000)) break;
   }
-  // Scroll position must be stable (that is what catches snapping). Layers still easing after
-  // the timeout are sampled as they are; the reference is captured the same way.
-  const settled = Date.now() - scrollQuietSince >= quietMs;
+  const t = Date.now();
+  const settled = t - scrollQuietSince >= quietMs;
   if (!settled) console.warn(`scroll still moving ${timeoutMs} ms after scrolling to ${y}`);
-  return { actualY: await page.evaluate(() => window.scrollY), settled };
+  const looping: Record<string, ProbedProp[]> = {};
+  for (const [key, at] of Object.entries(changedAt)) {
+    if (t - at >= quietMs) continue;
+    const [sel = '', prop] = key.split('|') as [string, ProbedProp];
+    (looping[sel] ??= []).push(prop);
+  }
+  return { actualY: await page.evaluate(() => window.scrollY), settled, looping };
 }
 
 export async function sampleLayers(
@@ -219,6 +248,7 @@ export async function sampleLayers(
 ): Promise<Pick<ProbeSample, 'activeRail' | 'layers'>> {
   return page.evaluate(
     (selectors) => {
+      // No named helpers in here: the bundler would wrap them in a __name() the page lacks.
       const layers: Record<string, LayerSample | null> = {};
       for (const sel of selectors) {
         const el = document.querySelector(sel);
@@ -227,29 +257,53 @@ export async function sampleLayers(
           continue;
         }
         const cs = getComputedStyle(el);
+        // CSS / Web Animations loops are visible here; GSAP and rAF loops are caught by
+        // scrollAndSettle and merged in by the caller.
+        const loopingProps = new Set<string>();
+        for (const an of el.getAnimations({ subtree: false })) {
+          if (an.effect?.getTiming().iterations !== Infinity) continue;
+          const frames = (an.effect as KeyframeEffect | null)?.getKeyframes() ?? [];
+          for (const frame of frames) {
+            for (const key of Object.keys(frame)) {
+              if (key === 'opacity') loopingProps.add('opacity');
+              if (['transform', 'translate', 'scale', 'rotate'].includes(key))
+                loopingProps.add('transform');
+            }
+          }
+        }
         layers[sel] = {
-          looping: el
-            .getAnimations({ subtree: false })
-            .some((an) => an.effect?.getTiming().iterations === Infinity),
+          loopingProps: [...loopingProps] as ProbedProp[],
           opacity: Number(cs.opacity),
           visibility: cs.visibility,
           display: cs.display,
           transform: cs.transform,
         };
       }
-      // No named helpers in here: the bundler would wrap them in a __name() the page lacks.
       const activeToken = /(^|[-_])(is-)?(active|current)$/;
       const items = [...document.querySelectorAll('.rail__item')];
       const active = items.find(
         (el) =>
           !['', 'false', null].includes(el.getAttribute('aria-current')) ||
-          el.querySelector('[aria-current]:not([aria-current="false"])') !== null ||
+          el.querySelector('[aria-current]:not([aria-current="false"]):not([aria-current=""])') !==
+            null ||
           [...el.classList].some((c) => activeToken.test(c) && !/inactive/.test(c)),
       );
       return { activeRail: active?.textContent?.trim().replace(/\s+/g, ' ') ?? null, layers };
     },
     PROBED_LAYERS as unknown as string[],
   );
+}
+
+/** Adds properties found looping while settling to a sample's layers. */
+export function mergeLooping(
+  layers: Record<string, LayerSample | null>,
+  looping: Record<string, ProbedProp[]>,
+): Record<string, LayerSample | null> {
+  for (const [sel, props] of Object.entries(looping)) {
+    const layer = layers[sel];
+    if (layer) layer.loopingProps = [...new Set([...layer.loopingProps, ...props])];
+  }
+  return layers;
 }
 
 export function parseArgs(argv: string[]): Record<string, string> {

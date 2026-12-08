@@ -221,6 +221,14 @@ for (const vp of viewports) {
   }
 
   // ---- Screenshots ---------------------------------------------------------------------------
+  for (const [side, meta] of [
+    ['reference', refMeta],
+    ['build', buildMeta],
+  ] as const) {
+    for (const file of meta.unsettledShots ?? []) {
+      warnings.push(`${vp}: ${side} ${file} was taken while still scrolling`);
+    }
+  }
   const refShots = await pngsIn(join(refDir, vp));
   const buildShots = await pngsIn(join(buildDir, vp));
   if (refMeta.screenshots && refShots.length === 0)
@@ -328,21 +336,29 @@ for (const vp of viewports) {
     const curve = build.samples
       .filter((x) => x.runway === s.runway)
       .sort((x, y) => x.percent - y.percent);
+    for (const [sel, layer] of Object.entries(t.layers)) {
+      if (!s.layers[sel] && effectiveOpacity(layer) > 0) {
+        add('extra', vp, `${subject} ${sel}`, 'visible in build but absent in reference');
+      }
+    }
     for (const [sel, layer] of Object.entries(s.layers)) {
       if (!layer) continue;
       if (!t.layers[sel]) {
         add('missing', vp, `${subject} ${sel}`, 'layer missing');
         continue;
       }
-      if (layer.looping || t.layers[sel]?.looping) {
-        const note = `${vp}: ${sel} loops forever, so its opacity/transform are not compared`;
+      // A property that loops on either side has a random phase: skip only that property.
+      const looping = new Set([...layer.loopingProps, ...(t.layers[sel]?.loopingProps ?? [])]);
+      for (const prop of looping) {
+        const note = `${vp}: ${sel} ${prop} loops, so it is not compared`;
         if (!warnings.includes(note)) warnings.push(note);
-        continue;
       }
       const target = effectiveOpacity(layer);
-      const op = matchesWithSlack(curve, s.percent, target, OPACITY_MAX_DELTA, (x) =>
-        effectiveOpacity(x.layers[sel] ?? null),
-      );
+      const op = looping.has('opacity')
+        ? { ok: true, at: null }
+        : matchesWithSlack(curve, s.percent, target, OPACITY_MAX_DELTA, (x) =>
+            effectiveOpacity(x.layers[sel] ?? null),
+          );
       if (!op.ok)
         add(
           'opacity',
@@ -350,7 +366,8 @@ for (const vp of viewports) {
           `${subject} ${sel}`,
           `opacity ${op.at?.toFixed(2)} vs ${target.toFixed(2)}`,
         );
-      if (target === 0) continue; // transforms of invisible layers don't matter
+      // Transforms of invisible or looping layers don't matter.
+      if (target === 0 || looping.has('transform')) continue;
 
       const want = decompose(layer.transform);
       const get = (x: ProbeSample) => decompose(x.layers[sel]?.transform ?? 'none');

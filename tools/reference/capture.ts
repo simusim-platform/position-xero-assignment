@@ -24,6 +24,7 @@ import {
   listRunways,
   parseArgs,
   positiveNumber,
+  mergeLooping,
   sampleLayers,
   scrollAndSettle,
   waitForReady,
@@ -84,16 +85,17 @@ try {
       screenshots: shots,
       settleMs,
       hideCanvas,
+      unsettledShots: [],
       capturedAt: new Date().toISOString(),
     };
-    await writeFile(join(outDir, `meta-${vpName}.json`), JSON.stringify(meta, null, 2));
 
     if (shots) {
       for (const rw of runways) {
         for (const p of SCREENSHOT_CHECKPOINTS) {
-          await scrollAndSettle(page, Math.round(rw.top + p * rw.height), settleMs);
+          const r = await scrollAndSettle(page, Math.round(rw.top + p * rw.height), settleMs);
           const file = `${rw.name}-${String(Math.round(p * 100)).padStart(3, '0')}.png`;
           await page.screenshot({ path: join(dir, file) });
+          if (!r.settled) meta.unsettledShots.push(file);
         }
       }
       // Ledger, outro and footer sit after the last runway. Shots are anchored to the page
@@ -105,9 +107,10 @@ try {
       const last = runways.at(-1);
       const from = last ? last.top + last.height : 0;
       for (let i = 0, y = end; i === 0 || y > from - innerHeight / 2; i++, y -= innerHeight) {
-        await scrollAndSettle(page, Math.max(0, y), settleMs);
+        const r = await scrollAndSettle(page, Math.max(0, y), settleMs);
         const file = `tail-bottom-${String(i).padStart(3, '0')}.png`;
         await page.screenshot({ path: join(dir, file) });
+        if (!r.settled) meta.unsettledShots.push(file);
       }
     }
 
@@ -116,14 +119,16 @@ try {
       for (const rw of runways) {
         for (const percent of PROBE_POINTS) {
           const requestedY = Math.round(rw.top + (percent / 100) * rw.height);
-          const { actualY, settled } = await scrollAndSettle(page, requestedY, settleMs);
+          const { actualY, settled, looping } = await scrollAndSettle(page, requestedY, settleMs);
+          const { activeRail, layers } = await sampleLayers(page);
           samples.push({
             runway: rw.name,
             percent,
             requestedY,
             actualY,
             settled,
-            ...(await sampleLayers(page)),
+            activeRail,
+            layers: mergeLooping(layers, looping),
           });
         }
       }
@@ -131,6 +136,7 @@ try {
       await writeFile(join(outDir, `probe-${vpName}.json`), JSON.stringify(file, null, 2));
     }
 
+    await writeFile(join(outDir, `meta-${vpName}.json`), JSON.stringify(meta, null, 2));
     await context.close();
     console.log(`[${vpName}] done → ${dir}`);
   }
