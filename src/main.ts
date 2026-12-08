@@ -8,6 +8,7 @@ import './styles/runways.css';
 import './styles/stage.css';
 import './styles/loader.css';
 import './styles/kv.css';
+import './styles/works-intro.css';
 import './styles/ledger.css';
 import './styles/outro.css';
 import './styles/footer.css';
@@ -18,6 +19,7 @@ import { bootLoader, type LoaderBoot } from './loader/boot';
 import { Stage } from './gl/stage';
 import { HeroLayer } from './gl/hero/hero';
 import { initKvLayers, worksTitleProgress } from './ui/kv';
+import { initWorksIntro } from './ui/works-intro';
 
 /** Without WebGL (or with reduced motion) the page drops the 3D stage for a static layout. */
 function useFallback(boot: LoaderBoot): void {
@@ -35,6 +37,7 @@ function main(): void {
   const engine = createScrollEngine();
   initScrollChrome(engine);
   initKvLayers(engine);
+  initWorksIntro(engine);
 
   let stage: Stage | null = null;
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;

@@ -1,0 +1,237 @@
+/*
+ * Works intro: the hero claim, then the stakes lines, each faded in and out by scroll
+ * (src/ui/works-intro.ts). Spec m6 §6. `.hero__cta` itself is shared with the outro
+ * and styled in outro.css.
+ */
+
+.hero-layer,
+.stakes-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 21;
+  pointer-events: none;
+  opacity: 0;
+}
+.hero-layer a {
+  pointer-events: auto;
+}
+
+.hero__inner {
+  position: absolute;
+  left: 5vw;
+  bottom: 22vh;
+  width: min(58ch, 52vw);
+}
+.hero__inner::before {
+  content: '';
+  position: absolute;
+  inset: -48px -80px -40px -5vw;
+  z-index: -1;
+  background: radial-gradient(
+    115% 105% at 0% 50%,
+    rgba(5, 7, 10, 0.95),
+    rgba(5, 7, 10, 0.88) 44%,
+    rgba(5, 7, 10, 0) 80%
+  );
+}
+.hero__claim {
+  margin-bottom: 22px;
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: clamp(34px, 4.4vw, 68px);
+  line-height: 1.02;
+  letter-spacing: -0.02em;
+  text-shadow: 0 2px 30px rgba(5, 7, 10, 0.75);
+}
+.hero__claim span {
+  display: block;
+}
+.hero__claim span:last-child {
+  color: var(--signal);
+}
+.hero__sub {
+  max-width: 46ch;
+  margin-bottom: 26px;
+  font-family: var(--text);
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--ink-05);
+  text-shadow: 0 1px 16px rgba(5, 7, 10, 0.9);
+}
+.hero__services {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 26px;
+  margin-bottom: 26px;
+}
+.hero__services li {
+  padding-top: 10px;
+  border-top: 1px solid var(--ink-40);
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.22em;
+  color: var(--ink-05);
+}
+.hero__services li:nth-child(1) {
+  border-top-color: var(--heat);
+}
+.hero__services li:nth-child(2) {
+  border-top-color: var(--signal);
+}
+.hero__define {
+  max-width: 44ch;
+  margin-bottom: 28px;
+  font-family: var(--text);
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--ink-15);
+}
+
+.stakes__inner {
+  position: absolute;
+  left: 5vw;
+  top: 30vh;
+  width: min(34ch, 32vw);
+}
+.stakes__inner::before {
+  content: '';
+  position: absolute;
+  inset: -44px -110px -40px -5vw;
+  z-index: -1;
+  background: radial-gradient(
+    125% 115% at 0% 50%,
+    rgba(5, 7, 10, 0.97),
+    rgba(5, 7, 10, 0.92) 52%,
+    rgba(5, 7, 10, 0) 88%
+  );
+}
+.stakes__line {
+  display: block;
+  margin-bottom: 18px;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: clamp(21px, 2.1vw, 33px);
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+  color: var(--ink-05);
+  text-shadow: 0 2px 26px rgba(5, 7, 10, 0.8);
+}
+.stakes__line:first-child {
+  color: var(--fg);
+}
+.stakes__kicker {
+  display: block;
+  margin-top: 34px;
+  padding-top: 14px;
+  border-top: 1px solid var(--signal);
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.22em;
+  color: var(--signal);
+}
+
+@media (min-width: 769px) and (max-height: 820px) {
+  .hero__inner {
+    bottom: 12vh;
+  }
+}
+
+@media (max-width: 768px) {
+  .hero__inner {
+    left: 6vw;
+    bottom: 14vh;
+    width: 88vw;
+  }
+  .hero__services {
+    gap: 10px 14px;
+  }
+  .hero__services li {
+    font-size: 13px;
+    letter-spacing: 0.06em;
+  }
+  .hero__define {
+    font-size: 15px;
+  }
+  .stakes__inner {
+    left: 6vw;
+    top: 26vh;
+    width: 88vw;
+  }
+  .stakes__inner::before {
+    inset: -52px -12vw -46px;
+    background: linear-gradient(
+      rgba(5, 7, 10, 0),
+      rgba(5, 7, 10, 0.88) 16%,
+      rgba(5, 7, 10, 0.93) 42%,
+      rgba(5, 7, 10, 0.93) 62%,
+      rgba(5, 7, 10, 0.88) 84%,
+      rgba(5, 7, 10, 0)
+    );
+  }
+  .stakes__kicker {
+    font-size: 13px;
+    letter-spacing: 0.14em;
+    line-height: 1.5;
+  }
+}
+
+@media (max-width: 768px) and (max-height: 760px) {
+  .hero__inner {
+    bottom: 11vh;
+  }
+  .hero__claim {
+    font-size: 30px;
+    margin-bottom: 14px;
+  }
+  .hero__sub {
+    font-size: 14px;
+    line-height: 1.6;
+    margin-bottom: 16px;
+  }
+  .hero__services {
+    margin-bottom: 16px;
+  }
+  .hero__define {
+    line-height: 1.6;
+    margin-bottom: 16px;
+  }
+}
+
+@media (max-width: 768px) and (max-height: 600px) {
+  .hero__claim {
+    font-size: 26px;
+  }
+  .hero__define {
+    display: none;
+  }
+}
+
+/* Without the 3D stage both blocks sit in the page flow, fully visible. */
+body.no-3d .hero-layer,
+body.no-3d .stakes-layer,
+html:not(.js) .hero-layer,
+html:not(.js) .stakes-layer {
+  position: relative;
+  inset: auto;
+  opacity: 1;
+  pointer-events: auto;
+  overflow: visible;
+  padding: 9vh 5vw;
+}
+body.no-3d .hero-layer,
+html:not(.js) .hero-layer {
+  padding-top: 15vh;
+}
+body.no-3d :is(.hero__inner, .stakes__inner),
+html:not(.js) :is(.hero__inner, .stakes__inner) {
+  position: static;
+  inset: auto;
+  transform: none;
+  opacity: 1;
+  width: auto;
+  max-width: 68ch;
+}
+body.no-3d :is(.hero__inner, .stakes__inner)::before,
+html:not(.js) :is(.hero__inner, .stakes__inner)::before {
+  display: none;
+}
