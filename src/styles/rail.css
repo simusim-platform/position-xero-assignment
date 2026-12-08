@@ -6,7 +6,13 @@
   z-index: 100;
   display: flex;
   gap: 28px;
+  /* Hidden until the scroll engine reveals it over the scroll sections (M2). */
+  opacity: 0;
   transition: opacity 0.3s;
+}
+
+.rail.is-visible {
+  opacity: 1;
 }
 
 .rail__item {

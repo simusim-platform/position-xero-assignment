@@ -122,7 +122,7 @@
   margin-top: 26px;
 }
 
-.ledger__prose a {
+.ledger__prose a:not(.ledger__btn) {
   color: var(--signal);
 }
 
@@ -136,6 +136,10 @@
   flex-wrap: wrap;
   gap: 14px;
   margin-top: 36px;
+}
+
+.ledger__prose > .ledger__ctas {
+  margin-top: 22px;
 }
 
 .ledger__btn {
@@ -328,8 +332,4 @@
   .ledger__grid--4 {
     grid-template-columns: 1fr;
   }
-}
-
-.ledger__prose > .ledger__ctas {
-  margin-top: 22px;
 }
