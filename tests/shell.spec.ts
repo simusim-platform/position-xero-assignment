@@ -1,0 +1,80 @@
+import { expect, test } from '@playwright/test';
+
+test.describe('static shell', () => {
+  test('renders every ledger section in order', async ({ page }) => {
+    await page.goto('/experience');
+    await expect(page.locator('.ledger__label')).toHaveText([
+      'Who You’re Working With',
+      'The Problem',
+      'What We Do',
+      'Why Position Xero',
+      'Our Process',
+      'Industries',
+      'Markets',
+      'From the Blog',
+    ]);
+    await expect(page.locator('.rail__label')).toHaveText([
+      'DEMAND',
+      'PROOF',
+      'POSITION ZERO',
+      'CALCULATOR',
+      'METHOD',
+      'SERVICES',
+    ]);
+  });
+
+  test('uses the original font faces', async ({ page }) => {
+    await page.goto('/experience');
+    const loaded = await page.evaluate(async () => {
+      await document.fonts.ready;
+      return [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family);
+    });
+    expect(new Set(loaded)).toEqual(new Set(['Inter', 'Archivo', 'IBM Plex Mono']));
+  });
+
+  test('external links open safely', async ({ page }) => {
+    await page.goto('/experience');
+    const unsafe = await page.$$eval(
+      'a[target="_blank"]',
+      (links) => links.filter((a) => !(a.getAttribute('rel') ?? '').includes('noopener')).length,
+    );
+    expect(unsafe).toBe(0);
+  });
+});
+
+test.describe('phone menu', () => {
+  test.skip(({ isMobile }) => !isMobile, 'phone only');
+
+  test('opens, traps focus start, and closes with Escape and backdrop', async ({ page }) => {
+    await page.goto('/experience');
+    const toggle = page.locator('.hamburger');
+    const menu = page.locator('.side-menu');
+    await expect(page.locator('.header__nav')).toBeHidden();
+    await expect(page.locator('.rail')).toBeHidden();
+
+    await toggle.click();
+    await expect(menu).toHaveClass(/is-open/);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator('.side-menu__nav a').first()).toBeFocused();
+
+    await page.keyboard.press('Escape');
+    await expect(menu).not.toHaveClass(/is-open/);
+    await expect(toggle).toBeFocused();
+
+    await toggle.click();
+    await page.locator('.side-menu__backdrop').click({ position: { x: 10, y: 300 } });
+    await expect(menu).not.toHaveClass(/is-open/);
+  });
+});
+
+test.describe('desktop chrome', () => {
+  test.skip(({ isMobile }) => !!isMobile, 'desktop only');
+
+  test('shows nav, contact button and rail; hides hamburger', async ({ page }) => {
+    await page.goto('/experience');
+    await expect(page.locator('.header__nav a')).toHaveCount(5);
+    await expect(page.locator('.btn-contact')).toBeVisible();
+    await expect(page.locator('.hamburger')).toBeHidden();
+    await expect(page.locator('.rail')).toBeVisible();
+  });
+});
