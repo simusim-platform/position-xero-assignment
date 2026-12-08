@@ -75,11 +75,9 @@ test.describe('desktop chrome', () => {
     await expect(page.locator('.header__nav a')).toHaveCount(5);
     await expect(page.locator('.btn-contact')).toBeVisible();
     await expect(page.locator('.hamburger')).toBeHidden();
-    // At the top of the page the rail shows its first item as active.
-    await expect(page.locator('.rail__item[data-rail="kv"]')).toHaveAttribute(
-      'data-active',
-      'true',
-    );
+    // On the first screen the rail is hidden; it fades in with the works intro.
+    await expect(page.locator('.rail')).not.toHaveClass(/is-visible/);
+    await expect(page.locator('.rail')).toHaveCSS('opacity', '0');
   });
 });
 

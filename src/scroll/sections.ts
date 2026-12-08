@@ -1,34 +1,31 @@
 /**
- * Page sections as the chrome sees them: which runways belong to which rail item, which are
- * on the light theme, and where the header and rail hide. Values follow the original
- * (docs/spec/m2-scroll.md).
+ * Page sections as the chrome sees them, measured on the original (docs/spec/m2-scroll.md):
+ * which rail item each runway lights, which runways use the light theme, and the scroll
+ * positions at which the rail's twelve progress ticks light up.
  */
-import type { RunwayName } from './registry';
-
-export type SectionName =
-  'kv' | 'works' | 'mission' | 'calc' | 'vision' | 'service_in' | 'service' | 'cognexa' | 'footer';
+import type { RunwayName, RunwayRegistry } from './registry';
 
 export type RailKey = 'kv' | 'works' | 'mission' | 'calc' | 'vision' | 'service';
 
 interface RunwayRole {
-  section: SectionName;
+  /** Rail item lit while this runway is the current section; null hides the rail. */
   rail: RailKey | null;
   light: boolean;
 }
 
 export const RUNWAY_ROLES: Record<RunwayName, RunwayRole> = {
-  kv: { section: 'kv', rail: 'kv', light: false },
-  'works-intro': { section: 'kv', rail: 'kv', light: false },
-  works: { section: 'works', rail: 'works', light: false },
-  'works-outro': { section: 'works', rail: 'works', light: false },
-  'mission-in': { section: 'mission', rail: 'mission', light: true },
-  mission: { section: 'mission', rail: 'mission', light: true },
-  calc: { section: 'calc', rail: 'calc', light: true },
-  vision: { section: 'vision', rail: 'vision', light: false },
-  'vision-out': { section: 'vision', rail: 'vision', light: false },
-  'service-in': { section: 'service_in', rail: 'service', light: false },
-  service: { section: 'service', rail: 'service', light: false },
-  cognexa: { section: 'cognexa', rail: null, light: false },
+  kv: { rail: null, light: false },
+  'works-intro': { rail: 'kv', light: false },
+  works: { rail: 'works', light: false },
+  'works-outro': { rail: 'works', light: false },
+  'mission-in': { rail: 'works', light: true },
+  mission: { rail: 'mission', light: true },
+  calc: { rail: 'calc', light: true },
+  vision: { rail: 'vision', light: true },
+  'vision-out': { rail: 'service', light: true },
+  'service-in': { rail: 'service', light: false },
+  service: { rail: 'service', light: false },
+  cognexa: { rail: null, light: false },
 };
 
 export const RAIL_ORDER: readonly RailKey[] = [
@@ -40,7 +37,25 @@ export const RAIL_ORDER: readonly RailKey[] = [
   'service',
 ];
 
-/** Runways each rail item spans, in order. */
-export function railRunways(key: RailKey): RunwayName[] {
-  return (Object.keys(RUNWAY_ROLES) as RunwayName[]).filter((r) => RUNWAY_ROLES[r].rail === key);
+/**
+ * Scroll positions at which ticks 1–12 light (two per rail item). Each is a runway edge
+ * offset by a fraction of the viewport height, or the middle works stop.
+ */
+export function railTicks(r: RunwayRegistry, vh: number): number[] {
+  const top = (name: RunwayName) => r.span(name).start;
+  const works = r.span('works');
+  return [
+    top('works-intro') + 0.3 * vh,
+    top('works') - vh,
+    works.start + (works.end - vh - works.start) / 2,
+    top('works-outro'),
+    top('mission') + 0.05 * vh,
+    top('calc') - vh,
+    top('calc') - 0.5 * vh,
+    top('calc'),
+    top('vision') - 0.5 * vh,
+    top('vision'),
+    top('vision-out'),
+    top('service-in') - 0.5 * vh,
+  ];
 }

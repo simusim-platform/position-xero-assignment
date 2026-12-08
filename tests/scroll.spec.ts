@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 // Runway tops and heights measured on the original at 1440×900 (docs/spec/m2-scroll.md).
 const RUNWAYS_1440: Array<[string, number, number]> = [
@@ -46,32 +46,111 @@ test.describe('scroll runways', () => {
   });
 });
 
+async function scrollToY(page: Page, y: number) {
+  await page.evaluate((top) => {
+    const lenis = window.__px?.engine.lenis;
+    if (lenis) lenis.scrollTo(top, { immediate: true, force: true });
+    else window.scrollTo(0, top);
+  }, y);
+  await page.waitForTimeout(80);
+}
+
 test.describe('scroll chrome', () => {
   test.skip(({ isMobile }) => isMobile, 'rail is desktop only');
-
-  test('sets section, light theme and rail item as the page scrolls', async ({ page }) => {
+  test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/experience');
-    const at = async (y: number) => {
-      await page.evaluate(
-        (top) =>
-          window.__px?.engine.lenis?.scrollTo(top, { immediate: true }) ?? window.scrollTo(0, top),
-        y,
-      );
-      await page.waitForTimeout(100);
-      return page.evaluate(() => ({
-        section: document.body.dataset.section,
-        light: document.body.dataset.light,
-        rail:
-          document.querySelector<HTMLElement>('.rail__item[data-active="true"]')?.dataset.rail ??
-          null,
-      }));
-    };
-    expect(await at(11500)).toEqual({ section: 'mission', light: 'true', rail: 'mission' });
-    expect(await at(14000)).toEqual({ section: 'calc', light: 'true', rail: 'calc' });
-    expect(await at(19500)).toEqual({ section: 'service', light: 'false', rail: 'service' });
-    expect(await at(24000)).toEqual({ section: 'cognexa', light: 'false', rail: null });
-    expect(await at(26000)).toEqual({ section: 'footer', light: 'false', rail: null });
+    await page.evaluate(() => document.fonts.ready);
+  });
+
+  const read = (page: Page) =>
+    page.evaluate(() => ({
+      section: document.body.dataset.section,
+      light: document.body.dataset.light,
+      rail:
+        document.querySelector<HTMLElement>('.rail__item[data-active="true"]')?.dataset.rail ??
+        null,
+      visible: document.querySelector('.rail')?.classList.contains('is-visible'),
+      ticks: document.querySelectorAll('.rail__sub[data-active="true"]').length,
+    }));
+
+  // [scrollY, section, light, rail item, ticks] sampled on the original at 1440×900.
+  const SAMPLES: Array<[number, string, string, string | null, number]> = [
+    [0, 'kv', 'false', null, 0],
+    [200, 'works-intro', 'false', 'kv', 0],
+    [1300, 'works-intro', 'false', 'kv', 1],
+    [2500, 'works', 'false', 'works', 2],
+    [5800, 'works', 'false', 'works', 3],
+    [8200, 'works-outro', 'false', 'works', 3],
+    [9414, 'mission-in', 'true', 'works', 4],
+    [10300, 'mission', 'true', 'mission', 4],
+    [11371, 'mission', 'true', 'mission', 5],
+    [12200, 'calc', 'true', 'calc', 6],
+    [12832, 'calc', 'true', 'calc', 7],
+    [13074, 'calc', 'true', 'calc', 8],
+    [14971, 'vision', 'true', 'vision', 9],
+    [15400, 'vision', 'true', 'vision', 10],
+    [16200, 'vision-out', 'true', 'service', 10],
+    [17200, 'vision-out', 'true', 'service', 11],
+    [17950, 'service-in', 'false', 'service', 12],
+    [19300, 'service', 'false', 'service', 12],
+    [22500, 'cognexa', 'false', null, 12],
+    [24200, 'footer', 'false', null, 12],
+  ];
+
+  test('section, theme, rail item and ticks match the original along the page', async ({
+    page,
+  }) => {
+    for (const [y, section, light, rail, ticks] of SAMPLES) {
+      await scrollToY(page, y);
+      expect(await read(page), `at ${y}`).toEqual({
+        section,
+        light,
+        rail,
+        visible: rail !== null,
+        ticks,
+      });
+    }
     await expect(page.locator('.header')).toHaveClass(/is-compact/);
+  });
+
+  test('header stays over the scenes and hides on the way down past Cognexa', async ({ page }) => {
+    await scrollToY(page, 5000);
+    await scrollToY(page, 6000);
+    await expect(page.locator('body')).toHaveAttribute('data-header-hidden', 'false');
+    await scrollToY(page, 22600);
+    await scrollToY(page, 22900);
+    await expect(page.locator('body')).toHaveAttribute('data-header-hidden', 'true');
+    await scrollToY(page, 22500);
+    await expect(page.locator('body')).toHaveAttribute('data-header-hidden', 'false');
+  });
+
+  test('snaps to the original stops after wheel input, and not in free stretches', async ({
+    page,
+  }) => {
+    // [start, expected rest] measured on the original at 1440×900.
+    const cases: Array<[number, number | null]> = [
+      [2000, null],
+      [4500, 4135],
+      [6250, 6520],
+      [8500, null],
+      [9250, 9460],
+      [12000, 11170],
+      [12250, 13060],
+      [17500, 16120],
+      [17750, 19270],
+      [22000, 20530],
+      [22500, 23959],
+      [24500, null],
+    ];
+    for (const [start, rest] of cases) {
+      await scrollToY(page, start);
+      await page.mouse.move(700, 450);
+      await page.mouse.wheel(0, 4);
+      await page.waitForTimeout(2200);
+      const y = await page.evaluate(() => window.scrollY);
+      if (rest === null) expect(Math.abs(y - start), `free at ${start}`).toBeLessThan(40);
+      else expect(Math.abs(y - rest), `${start} → ${rest}`).toBeLessThan(3);
+    }
   });
 });

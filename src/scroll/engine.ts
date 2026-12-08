@@ -7,6 +7,7 @@ import Lenis from 'lenis';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { RunwayRegistry } from './registry';
+import { initSnap } from './snap';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -55,17 +56,21 @@ export function createScrollEngine(): ScrollEngine {
   };
 
   let tick: ((time: number) => void) | null = null;
+  let stopSnap: (() => void) | null = null;
   if (lenis) {
     lenis.on('scroll', (l: Lenis) => {
-      frame.y = l.scroll;
-      frame.direction = l.direction;
+      // Direction from the position change, so jumps (anchor links, immediate scrolls) count too.
+      const y = l.scroll;
+      frame.direction = y > frame.y ? 1 : y < frame.y ? -1 : 0;
       frame.velocity = l.velocity;
+      frame.y = y;
       ScrollTrigger.update();
       emit();
     });
     tick = (time: number) => lenis.raf(time * 1000);
     gsap.ticker.add(tick);
     gsap.ticker.lagSmoothing(0);
+    stopSnap = initSnap(lenis, runways);
   } else {
     window.addEventListener('scroll', onNativeScroll, { passive: true });
   }
@@ -99,6 +104,7 @@ export function createScrollEngine(): ScrollEngine {
       window.removeEventListener('resize', onResize);
       window.removeEventListener('scroll', onNativeScroll);
       if (tick) gsap.ticker.remove(tick);
+      stopSnap?.();
       lenis?.destroy();
       listeners.clear();
     },

@@ -29,32 +29,86 @@ implementation is our own.
 - Document height at 1440×900: 32142.
 - The WebGL stage (`.gl-stage`) is absolutely positioned over the runways only (height 25030) with a sticky `100lvh` inner.
 
-## Body state attributes (drive CSS)
+At 1024×768 every runway scales with the viewport height (works 4838, calc 1997, service 3456, cognexa 1459; ledger top 21374).
 
-`body[data-page="top"]`, `data-section` (`kv`, …, `mission`, `calc`, `service_in`, `service`, `cognexa`, `footer`), `data-light` (true in the mission/calc light theme), `data-header-hidden`, `data-menu-open`, `data-gl-ready`.
+## Current section
 
-- Header hidden: `transform: translateY(-100%)`.
-- Header compact (`data-section="footer"`, i.e. the ledger and below): background `rgba(5,7,10,.94)`, `backdrop-filter: blur(18px)`, `box-shadow: 0 1px 0 var(--rule)`, padding 18 px vertical. Transition 0.5 s on color, transform, opacity, padding, background.
-- Light theme: logo and nav switch to `--bg` colours; nav links `rgba(5,7,10,.55)`.
-- Phone (≤768): header padding 30px 16px; when not at top a gradient plate (`--bg` to transparent, extends 18 px below).
+A runway becomes the current section as soon as its top passes the bottom of the viewport
+(`top < scrollY + vh`); once the ledger's top passes it, the section is `footer`. Section names
+are the runway names (`kv`, `works_intro`, …, `cognexa`). At 1440×900: works_intro from 100,
+works from 2440, works_outro 8110, mission_in 9370, mission 10270, calc 12160, vision 14500,
+vision_out 16120, service_in 17470, service 18370, cognexa 22420, footer 24130.
 
-## Rail
+| Section     | Rail item     | Light theme |
+| ----------- | ------------- | ----------- |
+| kv          | (rail hidden) | no          |
+| works_intro | DEMAND        | no          |
+| works       | PROOF         | no          |
+| works_outro | PROOF         | no          |
+| mission_in  | PROOF         | yes         |
+| mission     | POSITION ZERO | yes         |
+| calc        | CALCULATOR    | yes         |
+| vision      | METHOD        | yes         |
+| vision_out  | SERVICES      | yes         |
+| service_in  | SERVICES      | no          |
+| service     | SERVICES      | no          |
+| cognexa     | (rail hidden) | no          |
+| footer      | (rail hidden) | no          |
 
-Six items: DEMAND (kv), PROOF (works), POSITION ZERO (mission), CALCULATOR (calc), METHOD (vision), SERVICES (service). Each has two sub ticks (12 total).
+## Header
 
-- `.rail` fixed left 4vw, bottom 32 px, gap 28 px; `data-hidden="true"` → opacity 0 (0.3 s).
+- Over the 3D scenes (kv to service) the header never hides.
+- Over Cognexa and the ledger it hides while scrolling down and returns on scroll up.
+- From the ledger down it is compact: 18 px vertical padding, `rgba(5,7,10,.94)`, blur 18 px, 1 px rule shadow.
+
+## Rail ticks
+
+Twelve ticks light cumulatively as these scroll positions are passed (1440×900 value):
+
+| Tick | Position                                  | 1440×900 |
+| ---- | ----------------------------------------- | -------- |
+| 1    | works-intro top + 0.3 vh                  | 1270     |
+| 2    | works top − 1 vh                          | 2440     |
+| 3    | middle works stop                         | 5725     |
+| 4    | works-outro top                           | 9010     |
+| 5    | mission top + 0.05 vh                     | 11215    |
+| 6    | calc top − 1 vh                           | 12160    |
+| 7    | calc top − 0.5 vh                         | 12610    |
+| 8    | calc top                                  | 13060    |
+| 9    | vision top − 0.5 vh                       | 14950    |
+| 10   | vision top                                | 15400    |
+| 11   | vision-out top                            | 17020    |
+| 12   | service-in top − 0.5 vh                   | 17920    |
+
+Measured brackets (last unlit / first lit): 1250/1275, 2425/2450, 5700/5725, 9000/9050,
+11200/11250, 12150/12200, 12575/12625, 13050/13075, 14925/14950, 15325/15400, 17000/17050, 17900/17950.
+
+## Snapping
+
+About 500 ms after wheel or touch input stops, the page glides to the nearest stop, but only
+inside two zones. Elsewhere it scrolls freely.
+
+1. **Works gallery**, from works top to works bottom − 1 vh: seven evenly spaced stops
+   (1440×900: 3340, 4135, 4930, 5725, 6520, 7315, 8110).
+2. **Scenes**, from works-outro top to ledger top − 1 vh: works-outro top + 0.5 vh (9460),
+   mission-in top (10270), mission top (11170), calc top (13060), vision top (15400),
+   vision bottom − 1 vh (16120), service top (19270), service top + 1.4 vh (20530),
+   cognexa top + 0.71 vh (23959).
+
+Verified at 1024×768: works-outro stop 8087 (7703 + 384), service 16458 and 17533 (+1.4 vh),
+cognexa 20460 (19914 + 546 = 0.71 vh). Free stretches: kv and works-intro (0–3340), works
+bottom − 1 vh to works-outro top (8110–9010), and the ledger.
+
+## Body state attributes
+
+The original drives CSS from `body` attributes (`data-section`, `data-light`, `data-header-hidden`).
+The build sets `data-section`, `data-light` and `data-header-hidden` on `body` the same way; rail
+items and ticks carry `data-active`.
+
+## Rail styling
+
+- `.rail` fixed left 4vw, bottom 32 px, gap 28 px; fades (0.3 s) when hidden.
 - Line 56×2 `--ink-50`, active `--signal`. Label mono 9 px, 0.22em, `--ink-30`, active `--fg`.
-- Sub ticks 26×1 `--ink-70`, gap 4; a tick is active (`--ink-30`) once its part of the page is reached (cumulative progress).
+- Ticks 26×1 `--ink-70`, gap 4, lit `--ink-30`.
 - Light theme: lines and ticks `--ink-70`, active line `--heat`, label `--ink-50`, active label `--bg`.
-- Hidden during cognexa and the ledger/footer; also hidden before the 3D stage is ready.
-
-## Sampled states at 1440×900 (scrollY → section, header hidden, light, rail hidden, active item, ticks)
-
-Partial; the sampler lagged behind Lenis in the first half (rows before 9900 were stale). To re-sample:
-
-- 9900–12150: mission, header shown, light, rail visible, POSITION ZERO, 5 ticks.
-- 12600–16200: calc, light, CALCULATOR, 6 → 8 ticks.
-- 16552–18000: service_in, dark, SERVICES, 10 → 12 ticks.
-- 18450–20700: service, SERVICES, 12 ticks.
-- 21150–25650: cognexa, header hidden, rail hidden.
-- 26100+: footer state, header hidden while scrolling down.
+- Phones (≤768): the rail is not shown.

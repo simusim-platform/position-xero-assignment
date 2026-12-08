@@ -1,40 +1,35 @@
 /**
- * Scroll-driven chrome: body state attributes (section, light theme), header visibility and
- * compact state, and the section rail.
+ * Scroll-driven chrome: body state attributes (current section, light theme), header
+ * visibility and compact state, and the section rail. Rules follow the original
+ * (docs/spec/m2-scroll.md).
  */
 import type { ScrollEngine } from './engine';
-import type { RunwayRegistry } from './registry';
-import { RAIL_ORDER, RUNWAY_ROLES, railRunways, type RailKey, type SectionName } from './sections';
+import type { RunwayName, RunwayRegistry } from './registry';
+import { RAIL_ORDER, RUNWAY_ROLES, railTicks, type RailKey } from './sections';
 
 /** Scroll distance in one direction before the header hides or reappears. */
 const HEADER_HIDE_DELTA = 8;
-/** Below this scrollY the header is always shown. */
-const HEADER_TOP_ZONE = 60;
 
-interface ChromeState {
-  section: SectionName;
+export type Section = RunwayName | 'footer';
+
+export interface ChromeState {
+  section: Section;
   light: boolean;
   railKey: RailKey | null;
-  /** Fraction (0–1) of the active rail item's runways scrolled through. */
-  railProgress: number;
+  ticks: number;
 }
 
-export function readState(y: number, runways: RunwayRegistry): ChromeState {
-  const runway = runways.at(y);
-  if (!runway) return { section: 'footer', light: false, railKey: null, railProgress: 0 };
+/**
+ * A runway becomes the current section as soon as its top enters the bottom of the viewport.
+ * Once the ledger enters, the section is `footer`.
+ */
+export function readState(y: number, vh: number, runways: RunwayRegistry): ChromeState {
+  const ticks = railTicks(runways, vh).filter((t) => y >= t).length;
+  if (runways.ledgerStart < y + vh)
+    return { section: 'footer', light: false, railKey: null, ticks };
+  const runway = runways.at(y + vh - 1) ?? 'kv';
   const role = RUNWAY_ROLES[runway];
-  let railProgress = 0;
-  if (role.rail) {
-    const span = railRunways(role.rail);
-    const first = span[0];
-    const last = span[span.length - 1];
-    if (first && last) {
-      const start = runways.span(first).start;
-      const end = runways.span(last).end;
-      railProgress = end > start ? Math.min(1, Math.max(0, (y - start) / (end - start))) : 0;
-    }
-  }
-  return { section: role.section, light: role.light, railKey: role.rail, railProgress };
+  return { section: runway, light: role.light, railKey: role.rail, ticks };
 }
 
 export function initScrollChrome(engine: ScrollEngine, root: Document = document): () => void {
@@ -44,10 +39,12 @@ export function initScrollChrome(engine: ScrollEngine, root: Document = document
   const items = RAIL_ORDER.map((key) =>
     root.querySelector<HTMLElement>(`.rail__item[data-rail="${key}"]`),
   );
+  const subs = Array.from(root.querySelectorAll<HTMLElement>('.rail__sub'));
 
   let anchorY = window.scrollY;
+  let prevY = window.scrollY;
   let anchorDir = 0;
-  let headerHidden = false;
+  let scrollingDown = false;
 
   const setAttr = (el: HTMLElement | null, name: string, value: string) => {
     if (el && el.getAttribute(name) !== value) el.setAttribute(name, value);
@@ -55,34 +52,29 @@ export function initScrollChrome(engine: ScrollEngine, root: Document = document
 
   return engine.subscribe((frame, runways) => {
     const y = frame.y;
-    const state = readState(y, runways);
+    const state = readState(y, window.innerHeight, runways);
 
     setAttr(body, 'data-section', state.section);
     setAttr(body, 'data-light', String(state.light));
 
-    // Header: hide while scrolling down, show on the way back up; always hidden over Cognexa.
+    // Over the 3D scenes the header stays put. From Cognexa on it hides while scrolling down
+    // and returns on the way back up.
+    // The turn happened at the previous position, so measure travel from there.
     if (frame.direction !== 0 && frame.direction !== anchorDir) {
       anchorDir = frame.direction;
-      anchorY = y;
+      anchorY = prevY;
     }
-    if (y < HEADER_TOP_ZONE) headerHidden = false;
-    else if (Math.abs(y - anchorY) > HEADER_HIDE_DELTA) headerHidden = anchorDir > 0;
-    const forceHidden = state.section === 'cognexa';
+    prevY = y;
+    if (Math.abs(y - anchorY) > HEADER_HIDE_DELTA) scrollingDown = anchorDir > 0;
+    const hideZone = state.section === 'cognexa' || state.section === 'footer';
     const menuOpen = root.documentElement.classList.contains('menu-open');
-    setAttr(body, 'data-header-hidden', String((headerHidden || forceHidden) && !menuOpen));
+    setAttr(body, 'data-header-hidden', String(hideZone && scrollingDown && !menuOpen));
     header?.classList.toggle('is-compact', state.section === 'footer');
 
-    // Rail: visible over the 3D scenes it describes.
-    const railVisible = state.railKey !== null;
-    rail?.classList.toggle('is-visible', railVisible);
-    const activeIndex = state.railKey ? RAIL_ORDER.indexOf(state.railKey) : RAIL_ORDER.length;
-    items.forEach((item, i) => {
-      if (!item) return;
-      setAttr(item, 'data-active', String(i === activeIndex));
-      item.querySelectorAll<HTMLElement>('.rail__sub').forEach((sub, j) => {
-        const reached = i < activeIndex || (i === activeIndex && state.railProgress >= j / 2);
-        setAttr(sub, 'data-active', String(reached));
-      });
-    });
+    rail?.classList.toggle('is-visible', state.railKey !== null);
+    items.forEach((item, i) =>
+      setAttr(item, 'data-active', String(RAIL_ORDER[i] === state.railKey)),
+    );
+    subs.forEach((sub, i) => setAttr(sub, 'data-active', String(i < state.ticks)));
   });
 }
