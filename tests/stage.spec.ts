@@ -1,5 +1,11 @@
 import { expect, test } from '@playwright/test';
 
+/**
+ * These tests time the loader, camera and scroll, not the scenes. Software-rendered WebGL here
+ * runs the full hero at a few frames a second, so they load the page without scene layers.
+ */
+const SCENELESS = '/experience?no-scenes';
+
 test.describe('WebGL stage', () => {
   test('mounts a sticky canvas over the runways and starts without console errors', async ({
     page,
@@ -31,7 +37,7 @@ test.describe('WebGL stage', () => {
       deviceScaleFactor: 3,
     });
     const page = await context.newPage();
-    await page.goto('/experience');
+    await page.goto(SCENELESS);
     const size = await page
       .locator('#gl-canvas canvas')
       .evaluate((c) => [(c as HTMLCanvasElement).width, (c as HTMLCanvasElement).height]);
@@ -41,7 +47,7 @@ test.describe('WebGL stage', () => {
 
   test('reveals the scene from the loader over 3 s after the intro', async ({ page }) => {
     test.setTimeout(40_000);
-    await page.goto('/experience');
+    await page.goto(SCENELESS);
     await expect(page.locator('#loading')).toHaveAttribute('data-done', 'true', { timeout: 8000 });
     const early = await page.evaluate(() => window.__px?.stage?.animator.get('loaded') ?? -1);
     expect(early).toBeLessThan(0.9);
@@ -54,7 +60,7 @@ test.describe('WebGL stage', () => {
   });
 
   test('tightens the camera on the first screen and relaxes it after', async ({ page }) => {
-    await page.goto('/experience');
+    await page.goto(SCENELESS);
     await page.evaluate(() => window.__px?.stage?.ready);
     expect(await page.evaluate(() => window.__px?.stage?.animator.get('kvZoom'))).toBe(1);
     await page.evaluate(() =>
@@ -71,7 +77,7 @@ test.describe('WebGL stage', () => {
   test('survives losing and regaining the WebGL context', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto('/experience');
+    await page.goto(SCENELESS);
     await page.evaluate(() => window.__px?.stage?.ready);
     const lost = await page.evaluate(() => {
       const gl = window.__px?.stage?.renderer.getContext();
@@ -110,7 +116,7 @@ test.describe('WebGL stage', () => {
         document.dispatchEvent(new Event('visibilitychange'));
       });
     });
-    await page.goto('/experience');
+    await page.goto(SCENELESS);
     await expect
       .poll(() => page.evaluate(() => window.__px?.stage?.animator.get('loaded') ?? -1), {
         timeout: 25_000,
