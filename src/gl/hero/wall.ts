@@ -328,6 +328,7 @@ export class NoiseWall {
   private nextBlackoutAt = 1;
   private nextUvShiftAt = 0.5;
   private selectTimer = 0;
+  private warmedUp = false;
   private blackOutHash = new Tween();
   private uvShiftHash = new Tween();
   private uvShiftPower = new Tween();
@@ -420,11 +421,14 @@ export class NoiseWall {
     u.uUVShiftHash.value = this.uvShiftHash.update(time);
     u.uUVShiftPower.value = this.uvShiftPower.update(time);
 
-    // Both patterns in play are redrawn every frame.
-    for (const i of new Set([this.current, this.next])) {
+    // Both patterns in play are redrawn every frame. The first (warm-up) frame draws all
+    // three so every pattern shader is compiled before it is first shown.
+    for (let i = 0; i < this.patterns.length; i++) {
+      if (this.warmedUp && i !== this.current && i !== this.next) continue;
       const p = this.patterns[i];
       if (p) p.pass.render(this.renderer, p.target);
     }
+    this.warmedUp = true;
   }
 
   dispose(): void {

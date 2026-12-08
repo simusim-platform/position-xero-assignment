@@ -46,6 +46,18 @@ test.describe('hero scene', () => {
     expect(errors).toEqual([]);
   });
 
+  test('compiles every shader before the first frame', async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.goto('/experience');
+    await page.evaluate(() => window.__px?.stage?.ready);
+    const programs = () =>
+      page.evaluate(() => window.__px?.stage?.renderer.info.programs?.length ?? -1);
+    const before = await programs();
+    // Long enough for the wall to cut through its patterns and glitches a few times.
+    await page.waitForTimeout(6000);
+    expect(await programs()).toBe(before);
+  });
+
   test('the first-screen text, news and hint hide on leaving and return', async ({
     page,
   }, info) => {

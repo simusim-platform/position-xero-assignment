@@ -249,8 +249,8 @@ export class Stage {
   changeSection(name: string): void {
     if (name === this.section) return;
     this.section = name;
-    void this.animator.animate('kvZoom', name === 'kv' ? 1 : 0, 1);
     for (const layer of this.layers) layer.section?.(name);
+    void this.animator.animate('kvZoom', name === 'kv' ? 1 : 0, 1);
   }
 
   /** The scene behind the refractive object, at BACK_SIZE². */
