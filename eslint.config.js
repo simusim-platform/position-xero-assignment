@@ -9,7 +9,7 @@ export default tseslint.config(
   {
     languageOptions: {
       ecmaVersion: 2022,
-      globals: { ...globals.browser, ...globals.node },
+      globals: globals.browser,
     },
     rules: {
       '@typescript-eslint/consistent-type-imports': 'error',
@@ -17,7 +17,8 @@ export default tseslint.config(
     },
   },
   {
-    files: ['tools/**', 'tests/**'],
+    files: ['tools/**', 'tests/**', '*.config.{js,ts}'],
+    languageOptions: { globals: globals.node },
     rules: { 'no-console': 'off' },
   },
 );
