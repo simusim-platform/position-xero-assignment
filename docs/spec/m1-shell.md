@@ -63,6 +63,14 @@ Footer, 390: link grid 2 × 171 px (gap 26/18), each link a 44 px touch target; 
 - `.btn-contact:hover`: background and border `--fg`. The label slides up (`translateY(-100%)`, opacity 0) and a copy slides in from below.
 - Header (driven by scroll in M2): the top state has padding 40/50 and a transparent background. The compact state has padding 18/50 and `rgba(5,7,10,.94)`. Hidden is `translateY(-100%)`.
 
+## Behaviour confirmed as original (not bugs)
+
+- 920–1100 px: the footer's contact block wraps under the links, and the footer (about 414 px) overlaps the bottom of the outro offer when scrolled to the end. Measured on the original at 1024×768: footer 414 px, contact at (36, 263), offer bottom 522 against footer top 354.
+- The footer uses pure white (`#fff`) for its column titles, and `theme-color` is `#000000`.
+- The Problem card titles use straight double quotes.
+- The outro reply line wraps to two lines at 1440 (35 px tall on the original).
+- The page has no `<h1>` among these parts. The hero claim (M6) is the page's `h1`.
+
 ## Known gaps
 
 - The founders photo is a placeholder: the original image is the client's own asset.

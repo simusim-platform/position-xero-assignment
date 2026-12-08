@@ -78,3 +78,40 @@ test.describe('desktop chrome', () => {
     await expect(page.locator('.rail')).toBeVisible();
   });
 });
+
+test.describe('phone menu keyboard and scroll', () => {
+  test.skip(({ isMobile }) => !isMobile, 'phone only');
+
+  test('locks scroll, keeps Tab inside the menu and toggle, closes on link click', async ({
+    page,
+  }) => {
+    await page.goto('/experience');
+    await page.locator('.hamburger').click();
+    await expect(page.locator('html')).toHaveCSS('overflow', 'hidden');
+
+    const links = await page.locator('.side-menu a').count();
+    for (let i = 0; i < links + 3; i++) {
+      await page.keyboard.press('Tab');
+      // Focus may leave to the browser UI (body), but never to the page behind the menu.
+      const inside = await page.evaluate(() => {
+        const el = document.activeElement;
+        return !el || el === document.body || !!el.closest('.side-menu, .header');
+      });
+      expect(inside).toBe(true);
+    }
+
+    // The toggle stays on top of the panel so it can close the menu.
+    const box = await page.locator('.hamburger').boundingBox();
+    if (!box) throw new Error('hamburger has no box');
+    const hit = await page.evaluate(
+      (pt) => document.elementFromPoint(pt.x, pt.y)?.closest('.hamburger') !== null,
+      { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+    );
+    expect(hit).toBe(true);
+
+    // Keep the page here: the links point at the live site.
+    await page.evaluate(() => document.addEventListener('click', (e) => e.preventDefault()));
+    await page.locator('.side-menu__nav a[href$="#more"]').first().click();
+    await expect(page.locator('.side-menu')).not.toHaveClass(/is-open/);
+  });
+});
