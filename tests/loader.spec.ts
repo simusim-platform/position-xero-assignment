@@ -1,12 +1,18 @@
 import { expect, test } from '@playwright/test';
 
+/**
+ * These tests time the loader, camera and scroll, not the scenes. Software-rendered WebGL here
+ * runs the full hero at a few frames a second, so they load the page without scene layers.
+ */
+const SCENELESS = '/experience?no-scenes';
+
 const TAGLINE = 'Web development & SEO for service businesses.';
 
 test.describe('loader', () => {
   test('plays on the first visit: tagline resolves, then it fades and reveals the header', async ({
     page,
   }) => {
-    await page.goto('/experience');
+    await page.goto(SCENELESS);
     const loading = page.locator('#loading');
     await expect(loading).not.toHaveAttribute('data-done', 'true');
     await expect(page.locator('.loading__char')).toHaveCount(TAGLINE.length);
@@ -24,7 +30,7 @@ test.describe('loader', () => {
   });
 
   test('the drawing finishes about a second after load, like the original', async ({ page }) => {
-    await page.goto('/experience');
+    await page.goto(SCENELESS);
     const t0 = Date.now();
     await page.evaluate(() => window.__px?.loader.loader?.finished);
     const elapsed = Date.now() - t0;
@@ -32,7 +38,7 @@ test.describe('loader', () => {
   });
 
   test('a second visit in the same session skips the drawing', async ({ page }) => {
-    await page.goto('/experience');
+    await page.goto(SCENELESS);
     await expect(page.locator('#loading')).toHaveAttribute('data-done', 'true', { timeout: 4000 });
     await page.reload();
     await expect(page.locator('html')).toHaveClass(/intro-seen/);
@@ -43,7 +49,7 @@ test.describe('loader', () => {
 
   test('reduced motion shows no loader', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto('/experience');
+    await page.goto(SCENELESS);
     await expect(page.locator('#loading')).toBeHidden();
     await expect(page.locator('body')).toHaveAttribute('data-gl-ready', 'true');
   });
@@ -63,7 +69,7 @@ test.describe('loader', () => {
           marks.reveal = performance.now();
       }).observe(document, { attributes: true, subtree: true });
     });
-    await page.goto('/experience');
+    await page.goto(SCENELESS);
     await expect(page.locator('body')).toHaveAttribute('data-gl-ready', 'true', { timeout: 8000 });
     const gap = await page.evaluate(() => {
       const m = (window as unknown as { __marks: Record<string, number> }).__marks;
@@ -88,7 +94,7 @@ test.describe('loader', () => {
         return (original as (...a: unknown[]) => unknown).call(this, type, ...rest);
       } as typeof original;
     });
-    await page.goto('/experience');
+    await page.goto(SCENELESS);
     await expect(page.locator('body')).toHaveClass(/no-3d/);
     await expect(page.locator('#loading')).toHaveAttribute('data-done', 'true');
     await expect(page.locator('body')).toHaveAttribute('data-gl-ready', 'true');

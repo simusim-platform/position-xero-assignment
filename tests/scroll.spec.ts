@@ -1,5 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 
+/**
+ * These tests time the loader, camera and scroll, not the scenes. Software-rendered WebGL here
+ * runs the full hero at a few frames a second, so they load the page without scene layers.
+ */
+const SCENELESS = '/experience?no-scenes';
+
 // Runway tops and heights measured on the original at 1440×900 (docs/spec/m2-scroll.md).
 const RUNWAYS_1440: Array<[string, number, number]> = [
   ['kv', 0, 900],
@@ -21,7 +27,7 @@ test.describe('scroll runways', () => {
 
   test('runway tops and heights match the original at 1440×900', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/experience');
+    await page.goto(SCENELESS);
     const got = await page.evaluate(() =>
       [...document.querySelectorAll<HTMLElement>('[data-runway]')].map((el) => [
         el.dataset.runway,
@@ -38,7 +44,7 @@ test.describe('scroll runways', () => {
 
   test('runways follow the viewport height', async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 768 });
-    await page.goto('/experience');
+    await page.goto(SCENELESS);
     const calc = await page
       .locator('[data-runway="calc"]')
       .evaluate((el) => (el as HTMLElement).offsetHeight);
@@ -59,7 +65,7 @@ test.describe('scroll chrome', () => {
   test.skip(({ isMobile }) => isMobile, 'rail is desktop only');
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/experience');
+    await page.goto(SCENELESS);
     await page.evaluate(() => document.fonts.ready);
   });
 
@@ -161,7 +167,7 @@ test.describe('scroll engine edge cases', () => {
 
   test('the page does not scroll under the open phone menu', async ({ page }) => {
     await page.setViewportSize({ width: 700, height: 900 });
-    await page.goto('/experience');
+    await page.goto(SCENELESS);
     await page.locator('.hamburger').click();
     await page.mouse.move(100, 450);
     await page.mouse.wheel(0, 800);
@@ -178,7 +184,7 @@ test.describe('scroll engine edge cases', () => {
   }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/experience');
+    await page.goto(SCENELESS);
     await expect(page.locator('body')).toHaveClass(/no-3d/);
     expect(await page.evaluate(() => window.__px?.engine.lenis ?? null)).toBeNull();
     expect(await page.evaluate(() => window.__px?.stage ?? null)).toBeNull();
@@ -191,7 +197,7 @@ test.describe('scroll engine edge cases', () => {
   });
 
   test('the skip link moves focus to the main content', async ({ page }) => {
-    await page.goto('/experience');
+    await page.goto(SCENELESS);
     await page.keyboard.press('Tab');
     await page.keyboard.press('Enter');
     await expect(page.locator('#main')).toBeFocused();
