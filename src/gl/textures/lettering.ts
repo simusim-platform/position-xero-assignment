@@ -56,35 +56,105 @@ export function xOutline(width: number, height: number): Array<[number, number]>
   ];
 }
 
-type Rect = [number, number, number, number];
+type Point = [number, number];
 
-/** Straight-stroke letter shapes as rectangles in a `w × h` box (y down), stroke `a`. */
-function letterRects(letter: string, w: number, h: number, a: number): Rect[] {
+const rect = (x: number, y: number, w: number, h: number): Point[] => [
+  [x, y],
+  [x + w, y],
+  [x + w, y + h],
+  [x, y + h],
+];
+
+/**
+ * Straight-stroke letter shapes as filled polygons in a `w × h` box (y down), stroke `a`.
+ * Letters without a shape draw nothing.
+ */
+function letterShapes(letter: string, w: number, h: number, a: number): Point[][] {
   switch (letter) {
     case 'E':
       return [
-        [0, 0, a, h],
-        [0, 0, w, a],
-        [0, (h - a) / 2, 0.82 * w, a],
-        [0, h - a, w, a],
+        rect(0, 0, a, h),
+        rect(0, 0, w, a),
+        rect(0, (h - a) / 2, 0.82 * w, a),
+        rect(0, h - a, w, a),
       ];
     case 'R':
       return [
-        [0, 0, a, h],
-        [0, 0, w, a],
-        [w - a, 0, a, 0.5 * h],
-        [0, 0.5 * h - a / 2, w, a],
+        rect(0, 0, a, h),
+        rect(0, 0, w, a),
+        rect(w - a, 0, a, 0.5 * h),
+        rect(0, 0.5 * h - a / 2, w, a),
+        // The diagonal leg.
+        [
+          [0.45 * w, 0.5 * h],
+          [0.45 * w + a, 0.5 * h],
+          [w, h],
+          [w - a, h],
+        ],
       ];
     case 'O':
+      return [rect(0, 0, w, a), rect(0, h - a, w, a), rect(0, 0, a, h), rect(w - a, 0, a, h)];
+    case 'W': {
+      // Two Vs side by side; the inner strokes meet a quarter of the way down.
+      const c = 0.9 * a;
+      const meet: Point[] = [
+        [0.5 * w + c / 2, 0.25 * h],
+        [0.5 * w - c / 2, 0.25 * h],
+      ];
       return [
-        [0, 0, w, a],
-        [0, h - a, w, a],
-        [0, 0, a, h],
-        [w - a, 0, a, h],
+        [
+          [0, 0],
+          [c, 0],
+          [0.3 * w, h],
+          [0.3 * w - c, h],
+        ],
+        [[0.3 * w - c, h], [0.3 * w, h], ...meet],
+        [
+          [w - c, 0],
+          [w, 0],
+          [0.7 * w, h],
+          [0.7 * w - c, h],
+        ],
+        [[0.7 * w - c, h], [0.7 * w, h], ...meet],
+      ];
+    }
+    case 'K':
+      return [
+        rect(0, 0, a, h),
+        [
+          [a, 0.5 * h],
+          [w - a, 0],
+          [w, 0],
+          [1.6 * a, 0.55 * h],
+        ],
+        [
+          [a, 0.5 * h],
+          [1.6 * a, 0.45 * h],
+          [w, h],
+          [w - a, h],
+        ],
+      ];
+    case 'S':
+      return [
+        rect(0, 0, w, a),
+        rect(0, 0, a, 0.5 * h),
+        rect(0, (h - a) / 2, w, a),
+        rect(w - a, 0.5 * h, a, 0.5 * h),
+        rect(0, h - a, w, a),
       ];
     default:
-      return [[0, 0, w, h]];
+      return [];
   }
+}
+
+function fillPolygon(ctx: CanvasRenderingContext2D, points: Point[], x: number, y: number): void {
+  ctx.beginPath();
+  points.forEach(([px, py], i) => {
+    if (i === 0) ctx.moveTo(x + px, y + py);
+    else ctx.lineTo(x + px, y + py);
+  });
+  ctx.closePath();
+  ctx.fill();
 }
 
 function drawLetter(
@@ -100,28 +170,15 @@ function drawLetter(
     // Canvas y runs down, the outline's runs up: flip while tracing.
     const cx = x + w / 2;
     const cy = y + h / 2;
-    ctx.beginPath();
-    xOutline(w, h).forEach(([px, py], i) => {
-      if (i === 0) ctx.moveTo(cx + px, cy - py);
-      else ctx.lineTo(cx + px, cy - py);
-    });
-    ctx.closePath();
-    ctx.fill();
+    fillPolygon(
+      ctx,
+      xOutline(w, h).map(([px, py]) => [px, -py]),
+      cx,
+      cy,
+    );
     return;
   }
-  for (const [rx, ry, rw, rh] of letterRects(letter, w, h, stroke)) {
-    ctx.fillRect(x + rx, y + ry, rw, rh);
-  }
-  if (letter === 'R') {
-    // The diagonal leg.
-    ctx.beginPath();
-    ctx.moveTo(x + 0.45 * w, y + 0.5 * h);
-    ctx.lineTo(x + 0.45 * w + stroke, y + 0.5 * h);
-    ctx.lineTo(x + w, y + h);
-    ctx.lineTo(x + w - stroke, y + h);
-    ctx.closePath();
-    ctx.fill();
-  }
+  for (const shape of letterShapes(letter, w, h, stroke)) fillPolygon(ctx, shape, x, y);
 }
 
 export interface LetteringOptions {

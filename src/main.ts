@@ -8,6 +8,7 @@ import './styles/runways.css';
 import './styles/stage.css';
 import './styles/loader.css';
 import './styles/kv.css';
+import './styles/works-intro.css';
 import './styles/ledger.css';
 import './styles/outro.css';
 import './styles/footer.css';
@@ -18,6 +19,7 @@ import { bootLoader, type LoaderBoot } from './loader/boot';
 import { Stage } from './gl/stage';
 import { HeroLayer } from './gl/hero/hero';
 import { initKvLayers, worksTitleProgress } from './ui/kv';
+import { initWorksIntro } from './ui/works-intro';
 
 /** Without WebGL (or with reduced motion) the page drops the 3D stage for a static layout. */
 function useFallback(boot: LoaderBoot): void {
@@ -34,7 +36,6 @@ function main(): void {
   initSideMenu();
   const engine = createScrollEngine();
   initScrollChrome(engine);
-  initKvLayers(engine);
 
   let stage: Stage | null = null;
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -52,6 +53,9 @@ function main(): void {
       // `?no-scenes` leaves them out: tests that time the loader and scroll use it.
       if (!new URLSearchParams(window.location.search).has('no-scenes')) s.add(new HeroLayer(s));
       connectStage(s, engine);
+      // Scroll-faded copy runs only with the stage; the static layout leaves it in the flow.
+      initKvLayers(engine);
+      initWorksIntro(engine);
       void loader.finish(s.ready, {
         beforeHide: (l) => s.setLoaderTexture(l.snapshot()),
         afterHide: (playedIntro) => s.onLoadingComplete(playedIntro ? 3 : 1.2),
