@@ -74,9 +74,12 @@ test.describe('loader', () => {
     await page.addInitScript(() =>
       Object.defineProperty(document.fonts, 'ready', { value: new Promise(() => {}) }),
     );
+    const t0 = Date.now();
     await page.goto('/experience');
     await expect(page.locator('#loading')).toHaveAttribute('data-done', 'true', {
       timeout: 9000,
     });
+    // Released by the safety exit, not by the (blocked) ready signal.
+    expect(Date.now() - t0).toBeGreaterThan(5500);
   });
 });
