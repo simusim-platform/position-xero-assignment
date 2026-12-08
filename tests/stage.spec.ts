@@ -97,4 +97,24 @@ test.describe('WebGL stage', () => {
     ).toBe(false);
     expect(errors).toEqual([]);
   });
+  test('starts drawing when the tab is hidden and shown before the first frame', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      let hidden = false;
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+      document.addEventListener('DOMContentLoaded', () => {
+        hidden = true;
+        document.dispatchEvent(new Event('visibilitychange'));
+        hidden = false;
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+    });
+    await page.goto('/experience');
+    await expect
+      .poll(() => page.evaluate(() => window.__px?.stage?.animator.get('loaded') ?? -1), {
+        timeout: 25_000,
+      })
+      .toBe(1);
+  });
 });

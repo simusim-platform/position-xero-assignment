@@ -192,7 +192,7 @@ export class Stage {
       .then(() => {
         this.clock.start();
         this.started = true;
-        this.setRunning(!document.hidden);
+        this.setRunning(!document.hidden && !this.contextLost);
       })
       .catch((error: unknown) => console.error('[stage] first frame failed', error));
     return true;
@@ -309,6 +309,9 @@ export class Stage {
   }
 
   private setRunning(run: boolean): void {
+    // Until the first frame is compiled the loop must not be marked running, or the
+    // start call after precompile would see no change and never request a frame.
+    if (run && !this.started) return;
     if (run === this.running) return;
     this.running = run;
     if (run && this.started) {
@@ -322,12 +325,15 @@ export class Stage {
   private loop = (): void => {
     if (!this.running) return;
     this.raf = requestAnimationFrame(this.loop);
+    // The lost event arrives a task after the loss itself; never draw in that gap.
+    if (this.renderer.getContext().isContextLost()) return;
     this.frame();
   };
 
   /**
    * Compile every shader up front by running one frame with render() swapped for compile.
-   * Resolves when done or after COMPILE_TIMEOUT. Call again after adding layers.
+   * Resolves when done or after COMPILE_TIMEOUT. Call again after adding layers; note the
+   * warm-up frame advances the clock, animator and wake by one step.
    */
   precompile(): Promise<unknown> {
     return Promise.race([
