@@ -65,20 +65,20 @@ vision_out 16120, service_in 17470, service 18370, cognexa 22420, footer 24130.
 
 Twelve ticks light cumulatively as these scroll positions are passed (1440×900 value):
 
-| Tick | Position                                  | 1440×900 |
-| ---- | ----------------------------------------- | -------- |
-| 1    | works-intro top + 0.3 vh                  | 1270     |
-| 2    | works top − 1 vh                          | 2440     |
-| 3    | middle works stop                         | 5725     |
-| 4    | works-outro top                           | 9010     |
-| 5    | mission top + 0.05 vh                     | 11215    |
-| 6    | calc top − 1 vh                           | 12160    |
-| 7    | calc top − 0.5 vh                         | 12610    |
-| 8    | calc top                                  | 13060    |
-| 9    | vision top − 0.5 vh                       | 14950    |
-| 10   | vision top                                | 15400    |
-| 11   | vision-out top                            | 17020    |
-| 12   | service-in top − 0.5 vh                   | 17920    |
+| Tick | Position                 | 1440×900 |
+| ---- | ------------------------ | -------- |
+| 1    | works-intro top + 0.3 vh | 1270     |
+| 2    | works top − 1 vh         | 2440     |
+| 3    | middle works stop        | 5725     |
+| 4    | works-outro top          | 9010     |
+| 5    | mission top + 0.05 vh    | 11215    |
+| 6    | calc top − 1 vh          | 12160    |
+| 7    | calc top − 0.5 vh        | 12610    |
+| 8    | calc top                 | 13060    |
+| 9    | vision top − 0.5 vh      | 14950    |
+| 10   | vision top               | 15400    |
+| 11   | vision-out top           | 17020    |
+| 12   | service-in top − 0.5 vh  | 17920    |
 
 Measured brackets (last unlit / first lit): 1250/1275, 2425/2450, 5700/5725, 9000/9050,
 11200/11250, 12150/12200, 12575/12625, 13050/13075, 14925/14950, 15325/15400, 17000/17050, 17900/17950.

@@ -36,7 +36,7 @@ export function readState(
   }
   const runway = runways.at(y + vh - EDGE) ?? 'kv';
   const role = RUNWAY_ROLES[runway];
-  return { section: runway.replace('-', '_'), light: role.light, railKey: role.rail, ticks: lit };
+  return { section: runway.replace(/-/g, '_'), light: role.light, railKey: role.rail, ticks: lit };
 }
 
 export function initScrollChrome(engine: ScrollEngine, root: Document = document): () => void {
