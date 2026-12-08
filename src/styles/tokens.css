@@ -1,0 +1,41 @@
+:root {
+  /* Surfaces and ink */
+  --bg: #05070a;
+  --fg: #f2f5f7;
+  --ink-05: #d6dde3;
+  --ink-15: #a3aeb8;
+  --ink-30: #74818c;
+  --ink-40: #4e5a65;
+  --ink-50: #3a454f;
+  --ink-70: #1a2129;
+  --rule: rgba(242, 245, 247, 0.12);
+  --line: rgba(255, 255, 255, 0.22);
+  --hover-fill: rgba(242, 245, 247, 0.08);
+
+  /* Accents */
+  --signal: #2ee6ff;
+  --heat: #ff6a1f;
+  --heat-wash: rgba(255, 106, 31, 0.06);
+  --heat-line: rgba(255, 106, 31, 0.45);
+
+  /* Type */
+  --mono: 'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace;
+  --display: 'Archivo', 'Helvetica Neue', Arial, sans-serif;
+  --text: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  /* Motion */
+  --ease-out-quad: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+
+  /* Layout */
+  --gutter: 5vw;
+  --header-pad-y: 40px;
+  --header-pad-x: 50px;
+}
+
+@media (max-width: 768px) {
+  :root {
+    --gutter: 6vw;
+    --header-pad-y: 18px;
+    --header-pad-x: 16px;
+  }
+}

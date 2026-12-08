@@ -1,0 +1,12 @@
+/*
+ * The original ships exactly these faces (latin subset). Inter has no 400 face on purpose:
+ * body text at weight 400 falls back to the nearest face (500), as it does on the original.
+ */
+@import '@fontsource/inter/latin-200.css';
+@import '@fontsource/inter/latin-300.css';
+@import '@fontsource/inter/latin-500.css';
+@import '@fontsource/inter/latin-600.css';
+@import '@fontsource/archivo/latin-600.css';
+@import '@fontsource/archivo/latin-700.css';
+@import '@fontsource/ibm-plex-mono/latin-300.css';
+@import '@fontsource/ibm-plex-mono/latin-400.css';
