@@ -1,0 +1,86 @@
+import { expect, test } from '@playwright/test';
+
+test.describe('WebGL stage', () => {
+  test('mounts a sticky canvas over the runways and starts without console errors', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('console', (m) => {
+      if (m.type() === 'error') errors.push(m.text());
+    });
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto('/experience');
+    const canvas = page.locator('#gl-canvas canvas');
+    await expect(canvas).toHaveCount(1);
+    await expect(canvas).toHaveAttribute('aria-hidden', 'true');
+    await page.evaluate(() => window.__px?.stage?.ready);
+    await expect(page.locator('#loading')).toHaveAttribute('data-done', 'true', { timeout: 8000 });
+    const box = await canvas.boundingBox();
+    const vp = page.viewportSize();
+    expect(box?.width).toBe(vp?.width);
+    expect(box?.height).toBe(vp?.height);
+    // Still pinned to the viewport deep inside the runways.
+    await page.evaluate(() => window.scrollTo(0, 6000));
+    await expect.poll(async () => (await canvas.boundingBox())?.y).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
+  test('caps the drawing buffer at 1.5× device pixels', async ({ browser }) => {
+    const context = await browser.newContext({
+      viewport: { width: 800, height: 600 },
+      deviceScaleFactor: 3,
+    });
+    const page = await context.newPage();
+    await page.goto('/experience');
+    const size = await page
+      .locator('#gl-canvas canvas')
+      .evaluate((c) => [(c as HTMLCanvasElement).width, (c as HTMLCanvasElement).height]);
+    expect(size).toEqual([1200, 900]);
+    await context.close();
+  });
+
+  test('reveals the scene from the loader over 3 s after the intro', async ({ page }) => {
+    test.setTimeout(40_000);
+    await page.goto('/experience');
+    await expect(page.locator('#loading')).toHaveAttribute('data-done', 'true', { timeout: 8000 });
+    const early = await page.evaluate(() => window.__px?.stage?.animator.get('loaded') ?? -1);
+    expect(early).toBeLessThan(0.9);
+    await expect
+      // Headless software WebGL runs below 30 fps, which stretches the tween; allow for it.
+      .poll(() => page.evaluate(() => window.__px?.stage?.animator.get('loaded') ?? -1), {
+        timeout: 20_000,
+      })
+      .toBe(1);
+  });
+
+  test('tightens the camera on the first screen and relaxes it after', async ({ page }) => {
+    await page.goto('/experience');
+    await page.evaluate(() => window.__px?.stage?.ready);
+    expect(await page.evaluate(() => window.__px?.stage?.animator.get('kvZoom'))).toBe(1);
+    await page.evaluate(() =>
+      window.__px?.engine.lenis?.scrollTo(3000, { immediate: true, force: true }),
+    );
+    await expect.poll(() => page.evaluate(() => window.__px?.stage?.currentSection)).toBe('works');
+    await expect
+      .poll(() => page.evaluate(() => window.__px?.stage?.animator.get('kvZoom') ?? 1), {
+        timeout: 4000,
+      })
+      .toBe(0);
+  });
+
+  test('keeps the page alive if the WebGL context is lost', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto('/experience');
+    await page.evaluate(() => window.__px?.stage?.ready);
+    const prevented = await page.evaluate(() => {
+      const canvas = document.querySelector('#gl-canvas canvas');
+      const event = new Event('webglcontextlost', { cancelable: true });
+      canvas?.dispatchEvent(event);
+      return event.defaultPrevented;
+    });
+    expect(prevented).toBe(true);
+    await page.waitForTimeout(300);
+    expect(errors).toEqual([]);
+  });
+});

@@ -5,34 +5,76 @@ import './styles/header.css';
 import './styles/side-menu.css';
 import './styles/rail.css';
 import './styles/runways.css';
+import './styles/stage.css';
 import './styles/loader.css';
 import './styles/ledger.css';
 import './styles/outro.css';
 import './styles/footer.css';
 import { initSideMenu } from './ui/side-menu';
-import { createScrollEngine } from './scroll/engine';
-import { initScrollChrome } from './scroll/chrome';
-import { bootLoader } from './loader/boot';
+import { createScrollEngine, type ScrollEngine } from './scroll/engine';
+import { initScrollChrome, readState } from './scroll/chrome';
+import { bootLoader, type LoaderBoot } from './loader/boot';
+import { Stage } from './gl/stage';
+
+/** Without WebGL (or with reduced motion) the page drops the 3D stage for a static layout. */
+function useFallback(boot: LoaderBoot): void {
+  document.body.classList.add('no-3d');
+  boot.abort();
+}
 
 /**
- * Entry point. Boot order (filled in by later milestones):
- * loader → scroll engine → WebGL stage → section layers.
+ * Entry point. Boot order follows the original: start the loader first, then the WebGL stage;
+ * when both are ready, hand the loader's last frame to the stage and reveal the page.
  */
-function boot(): void {
-  // Until the WebGL stage exists (M4), the page is ready once its fonts are.
-  const boot = bootLoader(document.fonts.ready);
+function main(): void {
+  const loader = bootLoader();
   initSideMenu();
   const engine = createScrollEngine();
   initScrollChrome(engine);
+
+  let stage: Stage | null = null;
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const host = document.getElementById('gl-canvas');
+  if (reduced || !host) {
+    useFallback(loader);
+  } else {
+    stage = new Stage();
+    if (!stage.init(host)) {
+      stage = null;
+      useFallback(loader);
+    } else {
+      const s = stage;
+      connectStage(s, engine);
+      void loader.finish(s.ready, {
+        beforeHide: (l) => s.setLoaderTexture(l.snapshot()),
+        afterHide: (playedIntro) => s.onLoadingComplete(playedIntro ? 3 : 1.2),
+      });
+    }
+  }
+
   // Exposed for tests and fidelity probes.
-  window.__px = { engine, loader: boot };
+  window.__px = { engine, loader, stage };
   document.documentElement.dataset.booted = 'true';
 }
 
-boot();
+/** Feed scroll position, velocity and the current section to the stage. */
+function connectStage(stage: Stage, engine: ScrollEngine): void {
+  engine.subscribe((frame, runways) => {
+    const vh = window.innerHeight;
+    stage.setScrollState({ page: frame.y / vh, velocity: frame.velocity });
+    stage.changeSection(readState(frame.y, vh, runways).section);
+  });
+  let timer = 0;
+  window.addEventListener('resize', () => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => stage.resize(), 100);
+  });
+}
+
+main();
 
 declare global {
   interface Window {
-    __px?: { engine: ReturnType<typeof createScrollEngine>; loader: ReturnType<typeof bootLoader> };
+    __px?: { engine: ScrollEngine; loader: LoaderBoot; stage: Stage | null };
   }
 }

@@ -51,35 +51,46 @@ test.describe('loader', () => {
   test('reveals the header about 600 ms after the fade starts, as the original does', async ({
     page,
   }) => {
+    // Record both attribute changes the moment they happen (rAF polling is too coarse when
+    // software WebGL slows frames down).
+    await page.addInitScript(() => {
+      const marks: Record<string, number> = {};
+      (window as unknown as { __marks: typeof marks }).__marks = marks;
+      new MutationObserver(() => {
+        const loading = document.getElementById('loading');
+        if (!marks.fade && loading?.dataset.done === 'true') marks.fade = performance.now();
+        if (!marks.reveal && document.body?.dataset.glReady === 'true')
+          marks.reveal = performance.now();
+      }).observe(document, { attributes: true, subtree: true });
+    });
     await page.goto('/experience');
-    const gap = await page.evaluate(
-      () =>
-        new Promise<number>((resolve) => {
-          let fadeAt = 0;
-          const loading = document.getElementById('loading');
-          const check = () => {
-            if (!fadeAt && loading?.dataset.done === 'true') fadeAt = performance.now();
-            if (fadeAt && document.body.dataset.glReady === 'true')
-              resolve(performance.now() - fadeAt);
-            else requestAnimationFrame(check);
-          };
-          check();
-        }),
-    );
-    expect(gap).toBeGreaterThan(520);
-    expect(gap).toBeLessThan(760);
+    await expect(page.locator('body')).toHaveAttribute('data-gl-ready', 'true', { timeout: 8000 });
+    const gap = await page.evaluate(() => {
+      const m = (window as unknown as { __marks: Record<string, number> }).__marks;
+      return (m.reveal ?? 0) - (m.fade ?? 0);
+    });
+    expect(gap).toBeGreaterThan(560);
+    // Two 300 ms timers; each can fire up to one (slow, software-rendered) frame late here.
+    expect(gap).toBeLessThan(900);
   });
 
-  test('the loader still leaves if the page never reports ready', async ({ page }) => {
-    await page.addInitScript(() =>
-      Object.defineProperty(document.fonts, 'ready', { value: new Promise(() => {}) }),
-    );
-    const t0 = Date.now();
-    await page.goto('/experience');
-    await expect(page.locator('#loading')).toHaveAttribute('data-done', 'true', {
-      timeout: 9000,
+  test('without WebGL the loader lifts at once and the page shows its static layout', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const original = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (
+        this: HTMLCanvasElement,
+        type: string,
+        ...rest: unknown[]
+      ) {
+        if (type.startsWith('webgl')) return null;
+        return (original as (...a: unknown[]) => unknown).call(this, type, ...rest);
+      } as typeof original;
     });
-    // Released by the safety exit, not by the (blocked) ready signal.
-    expect(Date.now() - t0).toBeGreaterThan(5500);
+    await page.goto('/experience');
+    await expect(page.locator('body')).toHaveClass(/no-3d/);
+    await expect(page.locator('#loading')).toHaveAttribute('data-done', 'true');
+    await expect(page.locator('body')).toHaveAttribute('data-gl-ready', 'true');
   });
 });

@@ -1,6 +1,7 @@
 /**
  * Boot sequence for the loader. The construction drawing plays once per browser session;
- * later visits (and reduced motion) show a plain dark screen until the page is ready.
+ * later visits show a plain dark screen until the page is ready, and without WebGL (or with
+ * reduced motion) the screen lifts at once.
  * `body[data-gl-ready]` turns true 300 ms after the 300 ms fade has finished (as on the
  * original), which reveals the header and rail. If the page never reports ready, the loader
  * still gets out of the way after SAFETY_TIMEOUT.
@@ -21,32 +22,52 @@ const settleWithin = (p: Promise<unknown>, ms: number): Promise<void> =>
     ).finally(() => window.clearTimeout(timer));
   });
 
-export interface LoaderBoot {
-  /** The loader, when this visit plays it. Its `snapshot()` feeds the WebGL stage (M4). */
-  loader: Loader | null;
-  /** Resolves once the loading screen has gone and the page is interactive. */
-  done: Promise<void>;
+export interface FinishHooks {
+  /** Called once the drawing and the page are ready, just before the fade (the hand-off). */
+  beforeHide?: (loader: Loader) => void;
+  /** Called after the fade ends (intro) or when the quick dark screen lifts (repeat visit). */
+  afterHide?: (playedIntro: boolean) => void;
 }
 
-export function bootLoader(ready: Promise<unknown>): LoaderBoot {
-  const pageReady = settleWithin(ready, SAFETY_TIMEOUT);
+export interface LoaderBoot {
+  /** The loader, when this visit plays it. Its `snapshot()` feeds the WebGL stage. */
+  loader: Loader | null;
+  /**
+   * Hide the loading screen once `ready` settles (and the drawing, if any, is finished).
+   * Resolves once the loading screen has gone. Call once.
+   */
+  finish(ready: Promise<unknown>, hooks?: FinishHooks): Promise<void>;
+  /** Remove the loading screen at once (no WebGL: the page shows its fallback). */
+  abort(): void;
+}
+
+/** Start the loader as early as possible; tell it when the page is ready with `finish`. */
+export function bootLoader(): LoaderBoot {
   const el = document.getElementById('loading');
   const canvas = document.getElementById('loading-canvas');
   const text = document.getElementById('loading-text');
   const body = document.body;
   const reveal = () =>
     window.setTimeout(() => body.setAttribute('data-gl-ready', 'true'), FADE_OUT);
+  const liftNow = () => {
+    el?.setAttribute('data-done', 'true');
+    body.setAttribute('data-gl-ready', 'true');
+  };
 
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const seen = document.documentElement.classList.contains('intro-seen');
 
-  if (reduced || seen || !el || !(canvas instanceof HTMLCanvasElement) || !text) {
-    const done = pageReady.then(() => {
-      el?.setAttribute('data-done', 'true');
-      body.setAttribute('data-gl-ready', 'true');
-    });
-    return { loader: null, done };
-  }
+  const quick = (loader: Loader | null = null): LoaderBoot => ({
+    loader,
+    finish: (ready, hooks) =>
+      settleWithin(ready, SAFETY_TIMEOUT).then(() => {
+        liftNow();
+        hooks?.afterHide?.(false);
+      }),
+    abort: liftNow,
+  });
+
+  if (reduced || seen || !el || !(canvas instanceof HTMLCanvasElement) || !text) return quick();
 
   try {
     sessionStorage.setItem(SEEN_KEY, '1');
@@ -58,21 +79,31 @@ export function bootLoader(ready: Promise<unknown>): LoaderBoot {
   try {
     loader = new Loader(el, canvas, text);
   } catch {
-    const done = pageReady.then(() => {
-      el.setAttribute('data-done', 'true');
-      body.setAttribute('data-gl-ready', 'true');
-    });
-    return { loader: null, done };
+    return quick();
   }
 
   // The page's own assets are small; progress jumps to half, then completes next frame.
   loader.setProgress(0.5);
   requestAnimationFrame(() => loader.setProgress(1));
 
-  const done = settleWithin(Promise.all([loader.finished, pageReady]), SAFETY_TIMEOUT)
-    .then(() => loader.hide())
-    .then(() => {
-      reveal();
-    });
-  return { loader, done };
+  return {
+    loader,
+    finish: (ready, hooks) =>
+      settleWithin(
+        Promise.all([loader.finished, settleWithin(ready, SAFETY_TIMEOUT)]),
+        SAFETY_TIMEOUT,
+      )
+        .then(() => {
+          hooks?.beforeHide?.(loader);
+          return loader.hide();
+        })
+        .then(() => {
+          hooks?.afterHide?.(true);
+          reveal();
+        }),
+    abort: () => {
+      void loader.hide();
+      liftNow();
+    },
+  };
 }

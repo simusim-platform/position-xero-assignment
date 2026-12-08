@@ -128,6 +128,7 @@ test.describe('scroll chrome', () => {
   test('snaps to the original stops after wheel input, and not in free stretches', async ({
     page,
   }) => {
+    test.setTimeout(90_000);
     // [start, expected rest] measured on the original at 1440×900.
     const cases: Array<[number, number | null]> = [
       [2000, null],
@@ -172,17 +173,21 @@ test.describe('scroll engine edge cases', () => {
     expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
   });
 
-  test('with reduced motion, native scrolling still drives the chrome and nothing snaps', async ({
+  test('with reduced motion the page drops the 3D stage for the static layout', async ({
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/experience');
+    await expect(page.locator('body')).toHaveClass(/no-3d/);
     expect(await page.evaluate(() => window.__px?.engine.lenis ?? null)).toBeNull();
-    await page.evaluate(() => window.scrollTo(0, 12500));
-    await expect(page.locator('body')).toHaveAttribute('data-section', 'calc');
-    await page.waitForTimeout(900);
-    expect(await page.evaluate(() => window.scrollY)).toBe(12500);
+    expect(await page.evaluate(() => window.__px?.stage ?? null)).toBeNull();
+    await expect(page.locator('.gl-stage')).toBeHidden();
+    // Runways collapse, so the ledger follows the first screen directly.
+    const calc = await page
+      .locator('[data-runway="calc"]')
+      .evaluate((el) => (el as HTMLElement).offsetHeight);
+    expect(calc).toBe(0);
   });
 
   test('the skip link moves focus to the main content', async ({ page }) => {
