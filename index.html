@@ -11,10 +11,21 @@
     <link rel="preconnect" href="https://images.unsplash.com/" />
     <script>
       document.documentElement.classList.add('js');
+      try {
+        if (sessionStorage.getItem('px-intro-seen')) {
+          document.documentElement.classList.add('intro-seen');
+        }
+      } catch (e) {}
     </script>
   </head>
-  <body>
+  <body data-gl-ready="false">
     <a class="skip-link" href="#main">Skip to content</a>
+    <div class="loading" id="loading" aria-hidden="true">
+      <div class="loading__stage">
+        <canvas class="loading__canvas" id="loading-canvas"></canvas>
+      </div>
+      <div class="loading__text" id="loading-text"></div>
+    </div>
     <div class="content-wrap">
       <header class="header">
         <div class="header__logo">
