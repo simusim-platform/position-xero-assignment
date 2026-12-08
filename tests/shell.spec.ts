@@ -75,7 +75,8 @@ test.describe('desktop chrome', () => {
     await expect(page.locator('.header__nav a')).toHaveCount(5);
     await expect(page.locator('.btn-contact')).toBeVisible();
     await expect(page.locator('.hamburger')).toBeHidden();
-    await expect(page.locator('.rail')).toBeVisible();
+    // The rail is laid out but stays transparent until a section is active (M2).
+    await expect(page.locator('.rail')).toHaveCSS('opacity', '0');
   });
 });
 
@@ -113,5 +114,34 @@ test.describe('phone menu keyboard and scroll', () => {
     await page.evaluate(() => document.addEventListener('click', (e) => e.preventDefault()));
     await page.locator('.side-menu__nav a[href$="#more"]').first().click();
     await expect(page.locator('.side-menu')).not.toHaveClass(/is-open/);
+  });
+});
+
+test.describe('landmarks and resize', () => {
+  test('main holds the ledger and outro, and the footer follows it', async ({ page }) => {
+    await page.goto('/experience');
+    await expect(page.locator('main .ledger')).toHaveCount(1);
+    await expect(page.locator('main .outro')).toHaveCount(1);
+    await expect(page.locator('main .footer')).toHaveCount(0);
+  });
+
+  test('ledger buttons keep button colours, not the link colour', async ({ page }) => {
+    await page.goto('/experience');
+    const btn = page.locator('.ledger__prose .ledger__btn:not(.ledger__btn--solid)').first();
+    await expect(btn).toHaveCSS('color', 'rgb(242, 245, 247)');
+  });
+
+  test('the phone menu closes when the window grows past phone width', async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(!isMobile, 'phone only');
+    await page.goto('/experience');
+    await page.locator('.hamburger').click();
+    await expect(page.locator('.side-menu')).toHaveClass(/is-open/);
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await expect(page.locator('.side-menu')).not.toHaveClass(/is-open/);
+    await expect(page.locator('html')).not.toHaveClass(/menu-open/);
+    expect(await page.locator('main').evaluate((m) => (m as HTMLElement).inert)).toBe(false);
   });
 });

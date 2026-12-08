@@ -15,6 +15,8 @@ computed styles and bounding boxes. Our build is measured with
 | `--ink-30` | `#74818C`               | `--ink-40`     | `#4E5A65`               |
 | `--ink-50` | `#3A454F`               | `--ink-70`     | `#1A2129`               |
 | `--rule`   | `rgba(242,245,247,.12)` | `--hover-fill` | `rgba(242,245,247,.08)` |
+| `--line`   | `rgba(255,255,255,.22)` | `--heat-wash`  | `rgba(255,106,31,.06)`  |
+|            |                         | `--heat-line`  | `rgba(255,106,31,.45)`  |
 
 Fonts (self-hosted, latin subset): Inter 200/300/500/600 (there is no 400 face, so 400 text uses the 500 face), Archivo 600/700, IBM Plex Mono 300/400.
 Pinned `@fontsource` versions produce font files byte-identical to the original's: their hashed
@@ -50,8 +52,8 @@ Each entry gives the section's top and height relative to `section.ledger`, then
 | Why              | 2782 / 437             | 5576 / 893                       |
 | Process          | 3328 / 474             | 6545 / 1075                      |
 | Industries       | 3909 / 281 (cards 108) | 7696 / 705 (cards 108)           |
-| Markets          | 4183 / 717             | 8478 / 1729                      |
-| Blog             | 5008 / 730             | 10282 / 1667                     |
+| Markets          | 4298 / 717             | 8478 / 1729                      |
+| Blog             | 5123 / 730             | 10282 / 1667                     |
 | **Ledger total** | **5942**               | **12017**                        |
 
 Footer, 1440: columns at x = 36 / 180 / 316 / 541; contact block right-aligned 36 px from the edge; total height 301.
@@ -69,6 +71,7 @@ Footer, 390: link grid 2 × 171 px (gap 26/18), each link a 44 px touch target; 
 - The footer uses pure white (`#fff`) for its column titles, and `theme-color` is `#000000`.
 - The Problem card titles use straight double quotes.
 - The outro reply line wraps to two lines at 1440 (35 px tall on the original).
+- Phone menu: nav links are 42 px tall (10 px padding, 20 px type) and the social links 18 px, measured at 390×844. Footer links are 44 px. The build keeps these sizes.
 - The page has no `<h1>` among these parts. The hero claim (M6) is the page's `h1`.
 
 ## Known gaps
