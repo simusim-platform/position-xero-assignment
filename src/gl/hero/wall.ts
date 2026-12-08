@@ -20,6 +20,7 @@ import { RepeatWrapping } from 'three';
 import { FullscreenPass, createTarget } from '../pass';
 import { GLSL_CONSTANTS } from '../shaders/common';
 import { XERO_SIZE } from '../textures/lettering';
+import { CELL_HEIGHT, CELL_WIDTH } from '../textures/works-atlas';
 
 /** A cheap 0–1 random from a 2D seed. */
 const HASH_GLSL = /* glsl */ `
@@ -42,8 +43,11 @@ uniform float uUVShiftPower;
 uniform float uUVShiftHash;
 uniform float uBlackOut;
 uniform float uBlackOutHash;
+uniform float uScreenAspectRatio;
+uniform float uWorksTitleProgress;
 
 varying vec2 vUv;
+varying vec2 vWorksTitleUv;
 varying vec2 vGlobalUv;
 varying vec2 vScreenUv;
 varying vec4 vInstanceID;
@@ -51,6 +55,14 @@ varying float vSideFace;
 varying float vEmitSide;
 varying float vPatternSelect;
 varying float vBlackOut;
+
+const float CELL_ASPECT = ${(CELL_WIDTH / CELL_HEIGHT).toFixed(4)};
+
+vec2 turn(vec2 v, float a) {
+  float c = cos(a);
+  float s = sin(a);
+  return v * mat2(c, s, -s, c);
+}
 
 vec2 toScreen(vec3 p) {
   vec4 clip = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
@@ -95,6 +107,17 @@ void main() {
   vScreenUv += shift * step(pick, uUVShift);
   float blackSeed = floor(uBlackOutHash * 5.0) / 5.0;
   vBlackOut = step(hash(instanceID.xy + blackSeed), uBlackOut);
+
+  // The WORKS field: the atlas tiled six cells across the screen, tilted a little and
+  // drifting sideways with the works-intro progress. Aspect is undone before the tilt.
+  vec2 field = vScreenUv - 0.5;
+  field.x *= uScreenAspectRatio;
+  field = turn(field, -0.05);
+  float cellW = uScreenAspectRatio / 6.0;
+  float cellH = cellW / CELL_ASPECT;
+  field /= vec2(4.0 * cellW, 4.0 * cellH);
+  field.x += uWorksTitleProgress * 0.12;
+  vWorksTitleUv = field + 0.5;
 }
 `;
 
@@ -104,10 +127,13 @@ uniform sampler2D uPatternNext;
 uniform sampler2D uLogoTex;
 uniform float uLogoDisplayType;
 uniform float uTime;
+uniform sampler2D uWorksTitleTex;
+uniform float uWorksTitleProgress;
 
 varying vec2 vUv;
 varying vec2 vGlobalUv;
 varying vec2 vScreenUv;
+varying vec2 vWorksTitleUv;
 varying vec4 vInstanceID;
 varying float vSideFace;
 varying float vEmitSide;
@@ -146,18 +172,25 @@ vec2 lettering() {
 }
 
 void main() {
+  // The WORKS field shows through the middle of the works intro.
+  float p = uWorksTitleProgress;
+  float bandVis = smoothstep(0.1, 0.3, p) * (1.0 - smoothstep(0.9, 1.0, p));
+
   vec3 col = mix(
     texture2D(uPatternCurrent, vScreenUv).rgb,
     texture2D(uPatternNext, vScreenUv).rgb,
     vPatternSelect
   );
+  col *= 1.0 - 0.5 * bandVis;
   col *= 1.0 - vBlackOut;
 
   vec2 logoUv = lettering();
   float logo = step(0.5, texture2D(uLogoTex, logoUv).a) * step(0.0, logoUv.y) * step(logoUv.y, 1.0);
-  col += logo * 0.2;
+  col += logo * 0.2 * (1.0 - bandVis);
 
   col *= smoothstep(1.9, 0.1, length(vUv - 0.5));
+  // Added after the tile falloff, so blacked-out tiles keep their words.
+  col += texture2D(uWorksTitleTex, vWorksTitleUv).a * bandVis * 0.45;
   float dots = smoothstep(0.5, 0.2, length(fract(vGlobalUv * 414.0) - 0.5));
   col *= mix(dots, 1.0, 0.6) * 0.9;
   col *= smoothstep(0.55, 0.05, length(vGlobalUv - 0.5));
@@ -277,7 +310,13 @@ function tileGeometry(tiles: Tile[], random: () => number): InstancedBufferGeome
   return geometry;
 }
 
-function wallUniforms(wake: Texture, logo: Texture, current: Texture, next: Texture) {
+function wallUniforms(
+  wake: Texture,
+  logo: Texture,
+  worksTitle: Texture,
+  current: Texture,
+  next: Texture,
+) {
   return {
     uScale: { value: new Vector3(1, 1, 1) },
     uScreenResolution: { value: new Vector2(1, 1) },
@@ -293,6 +332,9 @@ function wallUniforms(wake: Texture, logo: Texture, current: Texture, next: Text
     uBlackOutHash: { value: 0 },
     uLogoTex: { value: logo },
     uLogoDisplayType: { value: 0 },
+    uScreenAspectRatio: { value: 1 },
+    uWorksTitleTex: { value: worksTitle },
+    uWorksTitleProgress: { value: 0 },
   };
 }
 
@@ -335,7 +377,7 @@ export class NoiseWall {
 
   constructor(
     private renderer: WebGLRenderer,
-    options: { noise: Texture; logo: Texture; wake: Texture },
+    options: { noise: Texture; logo: Texture; worksTitle: Texture; wake: Texture },
     private random: () => number = Math.random,
   ) {
     this.patterns = PATTERNS.map(({ ratio, fragment }) => {
@@ -349,6 +391,7 @@ export class NoiseWall {
     this.uniforms = wallUniforms(
       options.wake,
       options.logo,
+      options.worksTitle,
       this.patternTexture(this.current),
       this.patternTexture(this.next),
     );
@@ -374,12 +417,18 @@ export class NoiseWall {
   resize(scale: number, pixelWidth: number, pixelHeight: number): void {
     this.uniforms.uScale.value.set(scale, scale, 1);
     this.uniforms.uScreenResolution.value.set(pixelWidth, pixelHeight);
+    this.uniforms.uScreenAspectRatio.value = pixelWidth / pixelHeight;
     for (const p of this.patterns) {
       p.target.setSize(
         Math.max(1, Math.round(pixelWidth * 0.5 * p.ratio)),
         Math.max(1, Math.round(pixelHeight * 0.5 * p.ratio)),
       );
     }
+  }
+
+  /** Smoothed works-intro progress (0–1): fades the WORKS field in and out. */
+  setWorksTitleProgress(value: number): void {
+    this.uniforms.uWorksTitleProgress.value = value;
   }
 
   setWake(texture: Texture): void {

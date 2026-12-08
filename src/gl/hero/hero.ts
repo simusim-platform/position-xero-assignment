@@ -6,6 +6,7 @@ import type { CanvasTexture, CubeTexture } from 'three';
 import type { FrameContext, Stage, StageLayer } from '../stage';
 import { createStudioEnvMap } from '../textures/envmap';
 import { createXeroTexture } from '../textures/lettering';
+import { createWorksAtlas } from '../textures/works-atlas';
 import { GlassX, glassSection } from './glass-x';
 import { GridTunnel } from './grid';
 import { NoiseWall } from './wall';
@@ -17,14 +18,17 @@ export class HeroLayer implements StageLayer {
   readonly wordmark: Wordmark;
   readonly glass: GlassX;
   private xero: CanvasTexture;
+  private worksAtlas: CanvasTexture;
   private envMap: CubeTexture;
 
   constructor(private stage: Stage) {
     this.xero = createXeroTexture();
+    this.worksAtlas = createWorksAtlas();
     this.envMap = createStudioEnvMap();
     this.wall = new NoiseWall(stage.renderer, {
       noise: stage.noise.texture,
       logo: this.xero,
+      worksTitle: this.worksAtlas,
       wake: stage.wake.texture,
     });
     this.grid = new GridTunnel({ dark: false, cylinder: true });
@@ -63,6 +67,7 @@ export class HeroLayer implements StageLayer {
     this.glass.hover(stage.pointer.x, stage.pointer.y);
     this.glass.update(dt, velocity);
     this.wall.setWake(stage.wake.texture);
+    this.wall.setWorksTitleProgress(lerper.follow('worksTitle', scroll.worksTitle, 0.3));
     this.wall.update(time);
     this.grid.setScroll(page * 0.1);
     this.wordmark.alpha = animator.get('wordmark2D');
@@ -76,6 +81,7 @@ export class HeroLayer implements StageLayer {
     this.wordmark.dispose();
     this.glass.dispose();
     this.xero.dispose();
+    this.worksAtlas.dispose();
     this.envMap.dispose();
   }
 }
