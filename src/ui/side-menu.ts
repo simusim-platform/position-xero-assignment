@@ -24,6 +24,8 @@ export function initSideMenu(root: Document = document): () => void {
     toggle.setAttribute('aria-expanded', String(open));
     toggle.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
     root.documentElement.classList.toggle('menu-open', open);
+    // Lets the scroll engine pause smooth scrolling while the menu is open.
+    root.dispatchEvent(new CustomEvent('px:menu', { detail: { open } }));
     for (const el of background()) el.inert = open;
     if (open) firstLink?.focus({ preventScroll: true });
     else if (returnFocus) toggle.focus({ preventScroll: true });

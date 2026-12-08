@@ -18,15 +18,35 @@
     backdrop-filter 0.5s;
 }
 
-/* Scrolled state (driven by the scroll engine in M2). */
+/* Ledger and below: compact plate (set by the scroll engine, src/scroll/chrome.ts). */
 .header.is-compact {
   padding-top: 18px;
   padding-bottom: 18px;
   background-color: rgba(5, 7, 10, 0.94);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 1px 0 var(--rule);
 }
 
-.header.is-hidden {
+body[data-header-hidden='true'] .header {
   transform: translateY(-100%);
+}
+
+/* Never hide the header while keyboard focus is inside it. */
+body[data-header-hidden='true'] .header:focus-within {
+  transform: none;
+}
+
+/* Light theme (mission and calculator): dark logo and nav. */
+body[data-light='true'] .header {
+  color: var(--bg);
+}
+
+body[data-light='true'] .header__nav a {
+  color: rgba(5, 7, 10, 0.55);
+}
+
+body[data-light='true'] .header__nav a:hover {
+  color: var(--bg);
 }
 
 .header__logo a {

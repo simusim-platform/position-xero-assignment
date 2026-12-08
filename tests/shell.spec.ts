@@ -75,7 +75,8 @@ test.describe('desktop chrome', () => {
     await expect(page.locator('.header__nav a')).toHaveCount(5);
     await expect(page.locator('.btn-contact')).toBeVisible();
     await expect(page.locator('.hamburger')).toBeHidden();
-    // The rail is laid out but stays transparent until a section is active (M2).
+    // On the first screen the rail is hidden; it fades in with the works intro.
+    await expect(page.locator('.rail')).not.toHaveClass(/is-visible/);
     await expect(page.locator('.rail')).toHaveCSS('opacity', '0');
   });
 });

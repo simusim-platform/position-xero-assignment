@@ -31,7 +31,7 @@
 .rail__line {
   display: block;
   height: 2px;
-  background: var(--ink-70);
+  background: var(--ink-50);
   transition: background 0.3s;
 }
 
@@ -56,16 +56,35 @@
   transition: background 0.3s;
 }
 
-.rail__item.is-active .rail__line {
+/* Active item and reached ticks are set by the scroll engine (src/scroll/chrome.ts). */
+.rail__item[data-active='true'] .rail__line {
   background: var(--signal);
 }
 
-.rail__item.is-active .rail__label {
+.rail__item[data-active='true'] .rail__label {
   color: var(--fg);
 }
 
-.rail__sub.is-done {
-  background: var(--signal);
+.rail__sub[data-active='true'] {
+  background: var(--ink-30);
+}
+
+/* Light theme (mission and calculator). */
+body[data-light='true'] .rail__line,
+body[data-light='true'] .rail__sub {
+  background: var(--ink-70);
+}
+
+body[data-light='true'] .rail__item[data-active='true'] .rail__line {
+  background: var(--heat);
+}
+
+body[data-light='true'] .rail__label {
+  color: var(--ink-50);
+}
+
+body[data-light='true'] .rail__item[data-active='true'] .rail__label {
+  color: var(--bg);
 }
 
 @media (max-width: 768px) {

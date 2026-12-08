@@ -1,0 +1,73 @@
+/*
+ * Scroll runways. Each fixed scene stays on screen while its runway scrolls past.
+ * Units follow the original: `lvh` where a phone toolbar must not resize the runway,
+ * plain `vh` for mission, calc and vision, `svh` for the first screen.
+ */
+.runway {
+  position: relative;
+  min-height: 100lvh;
+}
+
+.runway--kv {
+  height: 100svh;
+  min-height: 0;
+  margin-bottom: 100px;
+}
+
+.runway--works-intro {
+  height: 260lvh;
+}
+
+/* 90 vh per project; the count is set from the works data (7 projects → 630 vh). */
+.runway--works {
+  min-height: 0;
+  height: calc(var(--works-count, 7) * 90vh);
+}
+
+.runway--works-outro {
+  height: 140lvh;
+  min-height: 0;
+}
+
+.runway--mission-in,
+.runway--service-in {
+  height: 100lvh;
+}
+
+.runway--mission {
+  height: 210vh;
+  min-height: 0;
+}
+
+.runway--calc {
+  height: 260vh;
+  min-height: 0;
+}
+
+.runway--vision {
+  height: 180vh;
+  min-height: 0;
+}
+
+.runway--vision-out {
+  height: 150lvh;
+  min-height: 0;
+}
+
+/* 225 vh per service; two services → 450 vh. */
+.runway--service {
+  min-height: 0;
+  height: calc(var(--service-count, 2) * 225vh);
+}
+
+.runway--cognexa {
+  height: 190lvh;
+  min-height: 0;
+}
+
+/* Without scripting the scenes cannot play, so the runways collapse. */
+html:not(.js) .runway {
+  height: auto;
+  min-height: 0;
+  margin: 0;
+}
