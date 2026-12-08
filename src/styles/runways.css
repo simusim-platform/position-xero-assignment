@@ -3,6 +3,11 @@
  * Units follow the original: `lvh` where a phone toolbar must not resize the runway,
  * plain `vh` for mission, calc and vision, `svh` for the first screen.
  */
+/* Holds the runways and the sticky WebGL stage that spans them. */
+.runways {
+  position: relative;
+}
+
 .runway {
   position: relative;
   min-height: 100lvh;

@@ -1,0 +1,66 @@
+/*
+ * WebGL stage: a sticky full-screen canvas that scrolls with the runways and stops at the
+ * ledger. Fallback (no WebGL or reduced motion): body.no-3d.
+ */
+.gl-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.gl-stage__inner {
+  position: sticky;
+  top: 0;
+  height: 100lvh;
+  overflow: hidden;
+}
+
+#gl-canvas,
+#gl-canvas canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+/* Fallback: static page over a faint striped backdrop. */
+body.no-3d .gl-stage {
+  display: none;
+}
+
+body.no-3d::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background:
+    repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.05) 0 2px, transparent 2px 26px),
+    radial-gradient(120% 90% at 50% 40%, #101820 0%, var(--bg) 78%);
+}
+
+body.no-3d .runway {
+  height: auto;
+  min-height: 0;
+  margin: 0;
+}
+
+body.no-3d .rail {
+  display: none;
+}
+
+body.no-3d .header {
+  padding-top: 22px;
+  padding-bottom: 22px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--rule);
+}
+
+body.no-3d .ledger {
+  padding: 9vh 5vw;
+}
+
+body.no-3d .ledger__section + .ledger__section {
+  margin-top: 9vh;
+}
