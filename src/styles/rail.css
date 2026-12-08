@@ -1,0 +1,69 @@
+/* Bottom section-progress rail. Active state and progress are driven by the scroll engine (M2). */
+.rail {
+  position: fixed;
+  left: 4vw;
+  bottom: 32px;
+  z-index: 100;
+  display: flex;
+  gap: 28px;
+  transition: opacity 0.3s;
+}
+
+.rail__item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 56px;
+}
+
+.rail__main {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.rail__line {
+  display: block;
+  height: 2px;
+  background: var(--ink-70);
+  transition: background 0.3s;
+}
+
+.rail__label {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.22em;
+  white-space: nowrap;
+  color: var(--ink-30);
+  transition: color 0.3s;
+}
+
+.rail__subs {
+  display: flex;
+  gap: 4px;
+}
+
+.rail__sub {
+  flex: 1;
+  height: 1px;
+  background: var(--ink-70);
+  transition: background 0.3s;
+}
+
+.rail__item.is-active .rail__line {
+  background: var(--signal);
+}
+
+.rail__item.is-active .rail__label {
+  color: var(--fg);
+}
+
+.rail__sub.is-done {
+  background: var(--signal);
+}
+
+@media (max-width: 768px) {
+  .rail {
+    display: none;
+  }
+}
