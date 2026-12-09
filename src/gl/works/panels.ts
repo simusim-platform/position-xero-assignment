@@ -204,12 +204,14 @@ export class WorksPanels implements StageLayer {
     const count = this.media.count;
     const fadeIn = Math.min(1, c * 2);
     const fadeOut = Math.min(1, (count + 1 - c) * 2);
-    this.meshes.forEach((mesh, i) => {
+    for (let i = 0; i < this.meshes.length; i++) {
+      const mesh = this.meshes[i];
+      if (!mesh) continue;
       const a = i + 1 - c;
       const d = Math.abs(a);
       const alpha = (1 - MathUtils.smoothstep(d, 0.8, 2.5)) * fadeIn * fadeOut;
       mesh.visible = alpha > 0.004;
-      if (!mesh.visible) return;
+      if (!mesh.visible) continue;
       mesh.position.set(11 * Math.sin(a), -a, 5 * Math.cos(a) - 6);
       mesh.rotation.y = 0.6 * a;
       mesh.scale.setScalar(0.9 + 0.2 * (1 - Math.min(1, d)));
@@ -217,7 +219,7 @@ export class WorksPanels implements StageLayer {
       u.uAlpha.value = alpha;
       u.uScrollVelocity.value = velocity;
       u.uPhoto.value = this.media.workHasImage(i) ? 1 : 0;
-    });
+    }
   }
 
   dispose(): void {
