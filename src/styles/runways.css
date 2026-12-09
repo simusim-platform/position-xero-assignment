@@ -23,10 +23,12 @@
   height: 260lvh;
 }
 
-/* 90 vh per project; the count is set from the works data (7 projects → 630 vh). */
+/* One 90lvh item per project (7 → 630lvh); the items also mark which project is on show. */
 .runway--works {
   min-height: 0;
-  height: calc(var(--works-count, 7) * 90vh);
+}
+.works-scroll__item {
+  height: 90lvh;
 }
 
 .runway--works-outro {
@@ -75,4 +77,8 @@ html:not(.js) .runway {
   height: auto;
   min-height: 0;
   margin: 0;
+}
+html:not(.js) .works-scroll,
+body.no-3d .works-scroll {
+  display: none;
 }
