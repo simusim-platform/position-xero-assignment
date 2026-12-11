@@ -44,8 +44,19 @@ ${WAVE_HEAD}
 uniform float uInstanceId;
 uniform float uThumbnailScroll;
 uniform float uCognexaView;
+uniform float uCanvasAspect;
+uniform float uVideoAspect;
 varying vec2 vUv;
 varying vec2 vLocal;
+#ifdef IS_COGNEXA
+// "object-fit: cover" of a 16:9 picture on the canvas.
+vec2 coverUv(vec2 uv) {
+  vec2 t = uv - 0.5;
+  if (uCanvasAspect > uVideoAspect) t.y *= uVideoAspect / uCanvasAspect;
+  else t.x *= uCanvasAspect / uVideoAspect;
+  return t + 0.5;
+}
+#endif
 void main() {
   // 0 when this panel is the current one; neighbours sit 0.95 of the scale apart.
   float x = uInstanceId - (uThumbnailScroll - 1.0);
@@ -59,6 +70,13 @@ void main() {
   gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
   vUv = uv;
   vLocal = uv - 0.5;
+#ifdef IS_COGNEXA
+  // The reel peels into a full-screen quad, left edge leading the right by 0.3 (spec m11 §5.1).
+  const float curve = 0.3;
+  float peel = smoothstep(0.0, 1.0, -uv.x * curve + uCognexaView * (1.0 + curve));
+  gl_Position = mix(gl_Position, vec4(position.xy * 2.0, 0.0, 1.0), peel);
+  vUv = mix(vUv, coverUv(uv), peel);
+#endif
 }
 `;
 
@@ -154,6 +172,8 @@ function sharedUniforms() {
     uCognexaIn: { value: 0 },
     uCognexaView: { value: 0 },
     uCognexaFade: { value: 0 },
+    uCanvasAspect: { value: 1 },
+    uVideoAspect: { value: 16 / 9 },
   };
 }
 
@@ -234,6 +254,7 @@ export class ServiceScene implements StageLayer {
     this.camera.updateProjectionMatrix();
     const s = serviceScale(this.aspect);
     this.shared.uScale.value.set(s, s, 1);
+    this.shared.uCanvasAspect.value = this.aspect;
     this.grid.resize(s);
   }
 
