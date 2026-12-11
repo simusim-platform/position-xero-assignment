@@ -18,9 +18,10 @@ import {
 } from 'three';
 import { RepeatWrapping } from 'three';
 import { FullscreenPass, createTarget } from '../pass';
-import { GLSL_CONSTANTS } from '../shaders/common';
+import { GLSL_CONSTANTS, GLSL_HSV } from '../shaders/common';
 import { XERO_SIZE } from '../textures/lettering';
 import { CELL_HEIGHT, CELL_WIDTH } from '../textures/works-atlas';
+import type { WorksMedia } from '../works/media';
 
 /** A cheap 0–1 random from a 2D seed. */
 const HASH_GLSL = /* glsl */ `
@@ -45,9 +46,16 @@ uniform float uBlackOut;
 uniform float uBlackOutHash;
 uniform float uScreenAspectRatio;
 uniform float uWorksTitleProgress;
+uniform float uScroll;
+uniform float uScrollPage;
+uniform float uWorks1Aspect;
+uniform float uWorks2Aspect;
 
 varying vec2 vUv;
 varying vec2 vWorksTitleUv;
+varying vec2 vWorksUv1;
+varying vec2 vWorksUv2;
+varying float vDisplayWorks;
 varying vec2 vGlobalUv;
 varying vec2 vScreenUv;
 varying vec4 vInstanceID;
@@ -69,6 +77,15 @@ vec2 toScreen(vec3 p) {
   return clip.xy / clip.w * 0.5 + 0.5;
 }
 
+// Cover-fit a screen uv onto art of aspect k: crop its sides on narrow screens, top and
+// bottom on wide ones.
+vec2 coverFit(vec2 uv, float k) {
+  float r = uScreenAspectRatio / k;
+  if (r < 1.0) uv.x = (uv.x - 0.5) * r + 0.5;
+  else uv.y = (uv.y - 0.5) / r + 0.5;
+  return uv;
+}
+
 void main() {
   // Tile shape, with a seam that grows with quadtree depth.
   vec3 local = position;
@@ -76,8 +93,13 @@ void main() {
   local.xy *= instanceScale;
 
   // The cursor wake under the tile's centre.
-  vec4 wake = texture2D(uPointerTex, toScreen(instancePosition * uScale));
+  vec2 tileUv = toScreen(instancePosition * uScale);
+  vec4 wake = texture2D(uPointerTex, tileUv);
   vPatternSelect = step(0.5, uPatternSelect);
+
+  // Works art switches on tile by tile from the left edge, and fades out at the gallery's end.
+  float sweep = smoothstep(0.0, 0.3, -tileUv.x + uScroll * 4.0 * 1.6);
+  vDisplayWorks = sweep * (1.0 - smoothstep(0.9, 1.0, uScroll));
 
   // Bend the unit layout onto a half cylinder of radius S/2 around the origin.
   vec3 p = local + instancePosition;
@@ -104,7 +126,8 @@ void main() {
   float shiftSeed = floor(uUVShiftHash * 5.0) / 5.0;
   float pick = hash(instanceID.xy + shiftSeed);
   vec2 shift = (vec2(pick, hash(instanceID.xy + shiftSeed + 10.0)) - 0.5) * uUVShiftPower;
-  vScreenUv += shift * step(pick, uUVShift);
+  shift *= step(pick, uUVShift);
+  vScreenUv += shift;
   float blackSeed = floor(uBlackOutHash * 5.0) / 5.0;
   vBlackOut = step(hash(instanceID.xy + blackSeed), uBlackOut);
 
@@ -118,10 +141,23 @@ void main() {
   field /= vec2(4.0 * cellW, 4.0 * cellH);
   field.x += uWorksTitleProgress * 0.12;
   vWorksTitleUv = field + 0.5;
+
+  // Works art: free of the glitch shift; mid-transition each tile is scattered vertically
+  // by its own amount, and the outgoing and incoming art slide apart sideways.
+  vec2 scatter = vec2(0.0, hash(instanceID.yz) - 0.5);
+  float pg = uScrollPage;
+  vec2 art1 = vScreenUv - shift - scatter * pg * pg;
+  art1.x -= pg * 0.5;
+  vec2 art2 = vScreenUv - shift - scatter * (1.0 - pg) * (1.0 - pg);
+  art2.x += (1.0 - pg) * 0.5;
+  vWorksUv1 = coverFit(art1, uWorks1Aspect);
+  vWorksUv2 = coverFit(art2, uWorks2Aspect);
 }
 `;
 
 const WALL_FRAGMENT = /* glsl */ `
+${HASH_GLSL}
+${GLSL_HSV}
 uniform sampler2D uPatternCurrent;
 uniform sampler2D uPatternNext;
 uniform sampler2D uLogoTex;
@@ -129,9 +165,18 @@ uniform float uLogoDisplayType;
 uniform float uTime;
 uniform sampler2D uWorksTitleTex;
 uniform float uWorksTitleProgress;
+uniform vec2 uScreenResolution;
+uniform float uScrollPage;
+uniform sampler2D uWorks1Tex;
+uniform sampler2D uWorks2Tex;
+uniform float uWorks1Loaded;
+uniform float uWorks2Loaded;
 
 varying vec2 vUv;
 varying vec2 vGlobalUv;
+varying vec2 vWorksUv1;
+varying vec2 vWorksUv2;
+varying float vDisplayWorks;
 varying vec2 vScreenUv;
 varying vec2 vWorksTitleUv;
 varying vec4 vInstanceID;
@@ -188,6 +233,20 @@ void main() {
   float logo = step(0.5, texture2D(uLogoTex, logoUv).a) * step(0.0, logoUv.y) * step(logoUv.y, 1.0);
   col += logo * 0.2 * (1.0 - bandVis);
 
+  // Works art: the outgoing project (t1) gives way to the incoming one (t2) behind a soft
+  // vertical edge that sweeps left to right with the page; grainy, saturation doubled.
+  vec2 fragUv = gl_FragCoord.xy / uScreenResolution;
+  vec3 t1 = texture2D(uWorks1Tex, vWorksUv1).rgb * uWorks1Loaded;
+  vec3 t2 = texture2D(uWorks2Tex, vWorksUv2).rgb * uWorks2Loaded;
+  const float b = 0.03;
+  float edge = uScrollPage * (1.0 + 2.0 * b) - b;
+  vec3 art = mix(t1, t2, smoothstep(fragUv.x - b, fragUv.x + b, edge));
+  art *= 0.85;
+  art *= mix(1.0, hash(gl_FragCoord.xy / 1000.0), 0.1);
+  vec3 hsv = rgb2hsv(art);
+  art = hsv2rgb(vec3(hsv.x, hsv.y * 2.0, hsv.z));
+  col = mix(col, art, vDisplayWorks);
+
   col *= smoothstep(1.9, 0.1, length(vUv - 0.5));
   // Added after the tile falloff, so blacked-out tiles keep their words.
   col += texture2D(uWorksTitleTex, vWorksTitleUv).a * bandVis * 0.45;
@@ -197,7 +256,7 @@ void main() {
 
   col *= vSideFace;
   col *= 1.0 + min(vEmitSide * 2.2, 1.4);
-  col += (1.0 - vSideFace) * 0.9 * vEmitSide * 0.08;
+  col += (1.0 - vSideFace) * 0.9 * vEmitSide * (0.08 + vDisplayWorks);
   col *= 0.5;
   gl_FragColor = vec4(col, 1.0);
 }
@@ -316,6 +375,7 @@ function wallUniforms(
   worksTitle: Texture,
   current: Texture,
   next: Texture,
+  works: WorksMedia,
 ) {
   return {
     uScale: { value: new Vector3(1, 1, 1) },
@@ -335,6 +395,15 @@ function wallUniforms(
     uScreenAspectRatio: { value: 1 },
     uWorksTitleTex: { value: worksTitle },
     uWorksTitleProgress: { value: 0 },
+    // Works art (spec m7 §6); nothing shows until the gallery sets these.
+    uScroll: { value: 0 },
+    uScrollPage: { value: 0 },
+    uWorks1Tex: { value: works.workTexture(0) },
+    uWorks2Tex: { value: works.workTexture(0) },
+    uWorks1Loaded: { value: 0 },
+    uWorks2Loaded: { value: 0 },
+    uWorks1Aspect: { value: 16 / 9 },
+    uWorks2Aspect: { value: 16 / 9 },
   };
 }
 
@@ -371,13 +440,20 @@ export class NoiseWall {
   private nextUvShiftAt = 0.5;
   private selectTimer = 0;
   private warmedUp = false;
+  private works: WorksMedia;
   private blackOutHash = new Tween();
   private uvShiftHash = new Tween();
   private uvShiftPower = new Tween();
 
   constructor(
     private renderer: WebGLRenderer,
-    options: { noise: Texture; logo: Texture; worksTitle: Texture; wake: Texture },
+    options: {
+      noise: Texture;
+      logo: Texture;
+      worksTitle: Texture;
+      wake: Texture;
+      works: WorksMedia;
+    },
     private random: () => number = Math.random,
   ) {
     this.patterns = PATTERNS.map(({ ratio, fragment }) => {
@@ -394,7 +470,9 @@ export class NoiseWall {
       options.worksTitle,
       this.patternTexture(this.current),
       this.patternTexture(this.next),
+      options.works,
     );
+    this.works = options.works;
     const material = new ShaderMaterial({
       vertexShader: WALL_VERTEX,
       fragmentShader: WALL_FRAGMENT,
@@ -429,6 +507,26 @@ export class NoiseWall {
   /** Smoothed works-intro progress (0–1): fades the WORKS field in and out. */
   setWorksTitleProgress(value: number): void {
     this.uniforms.uWorksTitleProgress.value = value;
+  }
+
+  /**
+   * Gallery art: `scroll` is the smoothed gallery progress (0–1), `pageF` the slower page
+   * value × (count + 1). Page n shows project n − 1 going out and project n coming in.
+   */
+  setWorksProgress(scroll: number, pageF: number): void {
+    const u = this.uniforms;
+    const last = this.works.count - 1;
+    const n = Math.floor(pageF);
+    const i1 = Math.min(Math.max(n - 1, 0), last);
+    const i2 = Math.min(Math.max(n, 0), last);
+    u.uScroll.value = scroll;
+    u.uScrollPage.value = pageF - n;
+    u.uWorks1Tex.value = this.works.workBlurTexture(i1);
+    u.uWorks2Tex.value = this.works.workBlurTexture(i2);
+    u.uWorks1Loaded.value = n >= 1 ? 1 : 0;
+    u.uWorks2Loaded.value = pageF >= 0.001 ? 1 : 0;
+    u.uWorks1Aspect.value = this.works.workAspect(i1);
+    u.uWorks2Aspect.value = this.works.workAspect(i2);
   }
 
   setWake(texture: Texture): void {

@@ -1,0 +1,237 @@
+/*
+ * Works gallery copy: one block per project, cross-faded by src/ui/works.ts over the
+ * curved panels. Spec m7 §7.4 (desktop), §7.6 (phone).
+ */
+.works-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.5s;
+}
+.works-layer[data-visible='true'] {
+  opacity: 1;
+}
+
+.works-layer .works-item {
+  position: absolute;
+  left: 5vw;
+  top: 20vh;
+  width: min(52ch, 46vw);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  opacity: 0;
+}
+/* A dark wash behind the text, strongest at the left edge. */
+.works-layer .works-item::before {
+  content: '';
+  position: absolute;
+  inset: -40px -70px -36px -5vw;
+  z-index: -1;
+  background: radial-gradient(
+    115% 110% at 0% 50%,
+    rgba(5, 7, 10, 0.92),
+    rgba(5, 7, 10, 0.82) 46%,
+    rgba(5, 7, 10, 0) 80%
+  );
+}
+
+.works-item__info {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.works-item__result {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding-left: 14px;
+  border-left: 2px solid var(--heat);
+}
+.works-item__result b {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 34px;
+  line-height: 1;
+  font-style: normal;
+  color: var(--fg);
+}
+.works-item__result i {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.22em;
+  font-style: normal;
+  color: var(--ink-15);
+}
+.works-item__title {
+  margin-bottom: 10px;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 40px;
+  line-height: 1;
+  letter-spacing: -0.015em;
+}
+.works-item__title a {
+  pointer-events: auto;
+  transition: opacity 0.3s;
+}
+.works-item__title a:hover {
+  opacity: 0.8;
+}
+.works-layer .works-item[data-current='false'] .works-item__title a {
+  pointer-events: none;
+}
+.works-item__desc {
+  margin-bottom: 14px;
+  font-family: var(--text);
+  font-size: 14px;
+  letter-spacing: 0.005em;
+  line-height: 1.6;
+  color: var(--ink-05);
+}
+.works-item__cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5em;
+}
+.works-item__cats li {
+  padding: 0.2em 0.8em;
+  border: 1px solid var(--ink-40);
+  border-radius: 0.3em;
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  line-height: 1.4;
+  color: var(--fg);
+}
+
+/* "SELECTED WORK ↗": sits just above the project block. */
+.works-more {
+  position: fixed;
+  left: 5vw;
+  top: calc(20vh - 34px);
+  pointer-events: auto;
+}
+.works-more a {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding-bottom: 4px;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.22em;
+  color: var(--ink-15);
+}
+/* Underline draws in from the left on hover and retracts to the right. */
+.works-more a::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 1px;
+  background: var(--ink-15);
+  transform: scaleX(0);
+  transform-origin: right;
+  transition: transform 0.3s;
+}
+.works-more a:hover::after {
+  transform: scaleX(1);
+  transform-origin: left;
+}
+.works-more svg {
+  width: 12px;
+  height: 12px;
+}
+
+html.js body:not(.no-3d) .works-layer[data-visible='false'] .works-more {
+  pointer-events: none;
+}
+body[data-gl-ready='false'] .works-more {
+  opacity: 0 !important;
+}
+
+@media (max-width: 768px) {
+  .works-layer .works-item {
+    left: 6vw;
+    top: 16vh;
+    width: 88vw;
+  }
+  /* A horizontal band behind the text instead of the side wash. */
+  .works-layer .works-item::before {
+    inset: -52px -12vw -46px;
+    background: linear-gradient(
+      rgba(5, 7, 10, 0),
+      rgba(5, 7, 10, 0.88) 16%,
+      rgba(5, 7, 10, 0.93) 42%,
+      rgba(5, 7, 10, 0.93) 62%,
+      rgba(5, 7, 10, 0.88) 84%,
+      rgba(5, 7, 10, 0)
+    );
+  }
+  .works-more {
+    left: 6vw;
+    top: calc(16vh - 30px);
+  }
+  .works-item__title {
+    font-size: 30px;
+  }
+  .works-item__result {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .works-item__result b {
+    font-size: 26px;
+  }
+  /* The mono line drops under the bold words. */
+  .works-item__result i {
+    flex-basis: 100%;
+    font-size: 13px;
+    letter-spacing: 0.14em;
+  }
+  .works-item__cats li {
+    font-size: 13px;
+  }
+  .works-more a {
+    font-size: 13px;
+    letter-spacing: 0.16em;
+  }
+  /* A larger touch target. */
+  .works-more a::before {
+    content: '';
+    position: absolute;
+    inset: -12px -6px -11px;
+  }
+}
+
+/* Without the 3D stage every project sits in the page flow, fully visible. */
+body.no-3d .works-layer,
+html:not(.js) .works-layer {
+  position: relative;
+  inset: auto;
+  opacity: 1;
+  pointer-events: auto;
+  overflow: visible;
+  padding: 9vh 5vw;
+}
+body.no-3d :is(.works-item, .works-more),
+html:not(.js) :is(.works-item, .works-more) {
+  position: static;
+  inset: auto;
+  transform: none;
+  opacity: 1;
+  width: auto;
+  max-width: 68ch;
+}
+body.no-3d .works-item,
+html:not(.js) .works-item {
+  margin-bottom: 7vh;
+}
+body.no-3d .works-layer .works-item::before,
+html:not(.js) .works-layer .works-item::before {
+  display: none;
+}

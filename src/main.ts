@@ -9,6 +9,7 @@ import './styles/stage.css';
 import './styles/loader.css';
 import './styles/kv.css';
 import './styles/works-intro.css';
+import './styles/works.css';
 import './styles/ledger.css';
 import './styles/outro.css';
 import './styles/footer.css';
@@ -20,6 +21,9 @@ import { Stage } from './gl/stage';
 import { HeroLayer } from './gl/hero/hero';
 import { initKvLayers, worksTitleProgress } from './ui/kv';
 import { initWorksIntro } from './ui/works-intro';
+import { initWorks, worksProgress } from './ui/works';
+import { WorksMedia } from './gl/works/media';
+import { WorksPanels } from './gl/works/panels';
 
 /** Without WebGL (or with reduced motion) the page drops the 3D stage for a static layout. */
 function useFallback(boot: LoaderBoot): void {
@@ -51,11 +55,18 @@ function main(): void {
       const s = stage;
       // Layers go in before the warm-up frame (next microtask) so their shaders compile too.
       // `?no-scenes` leaves them out: tests that time the loader and scroll use it.
-      if (!new URLSearchParams(window.location.search).has('no-scenes')) s.add(new HeroLayer(s));
+      if (!new URLSearchParams(window.location.search).has('no-scenes')) {
+        // The gallery art is built first: the wall and the panels both read it.
+        const media = new WorksMedia();
+        s.add(media);
+        s.add(new HeroLayer(s, media));
+        s.add(new WorksPanels(s, media));
+      }
       connectStage(s, engine);
       // Scroll-faded copy runs only with the stage; the static layout leaves it in the flow.
       initKvLayers(engine);
       initWorksIntro(engine);
+      initWorks(engine);
       void loader.finish(s.ready, {
         beforeHide: (l) => s.setLoaderTexture(l.snapshot()),
         afterHide: (playedIntro) => s.onLoadingComplete(playedIntro ? 3 : 1.2),
@@ -76,6 +87,7 @@ function connectStage(stage: Stage, engine: ScrollEngine): void {
       page: frame.y / vh,
       velocity: frame.velocity,
       worksTitle: worksTitleProgress(runways, frame.y, vh),
+      worksProgress: worksProgress(runways, frame.y, vh),
     });
     stage.changeSection(readState(frame.y, vh, runways).section);
   });

@@ -6,23 +6,23 @@ implementation is our own.
 
 ## Runways (inside `main`, in order)
 
-| Runway      | CSS height             | 1440×900 top / height |
-| ----------- | ---------------------- | --------------------- |
-| kv          | `100svh` + 100 px gap  | 0 / 900               |
-| works-intro | `260lvh`               | 1000 / 2340           |
-| works       | 630 vh (set by script) | 3340 / 5670           |
-| works-outro | `140lvh`               | 9010 / 1260           |
-| mission-in  | `100lvh`               | 10270 / 900           |
-| mission     | `210vh`                | 11170 / 1890          |
-| calc        | `260vh`                | 13060 / 2340          |
-| vision      | `180vh`                | 15400 / 1620          |
-| vision-out  | `150lvh`               | 17020 / 1350          |
-| service-in  | `100lvh`               | 18370 / 900           |
-| service     | 450 vh (set by script) | 19270 / 4050          |
-| cognexa     | `190lvh`               | 23320 / 1710          |
-| ledger      | content                | 25030 / 5942          |
-| outro       | 130 vh                 | 30972 / 1170          |
-| footer      | absolute, bottom 0     | 31841 / 301           |
+| Runway      | CSS height                     | 1440×900 top / height |
+| ----------- | ------------------------------ | --------------------- |
+| kv          | `100svh` + 100 px gap          | 0 / 900               |
+| works-intro | `260lvh`                       | 1000 / 2340           |
+| works       | 7 × `90lvh` (one per item, M7) | 3340 / 5670           |
+| works-outro | `140lvh`                       | 9010 / 1260           |
+| mission-in  | `100lvh`                       | 10270 / 900           |
+| mission     | `210vh`                        | 11170 / 1890          |
+| calc        | `260vh`                        | 13060 / 2340          |
+| vision      | `180vh`                        | 15400 / 1620          |
+| vision-out  | `150lvh`                       | 17020 / 1350          |
+| service-in  | `100lvh`                       | 18370 / 900           |
+| service     | 450 vh (set by script)         | 19270 / 4050          |
+| cognexa     | `190lvh`                       | 23320 / 1710          |
+| ledger      | content                        | 25030 / 5942          |
+| outro       | 130 vh                         | 30972 / 1170          |
+| footer      | absolute, bottom 0             | 31841 / 301           |
 
 - All runways have `min-height: 100lvh` except kv, works, works-outro, mission, calc, vision, vision-out, service, cognexa (min-height 0).
 - kv uses `svh` (small viewport) and a 100 px bottom margin. Most others use `lvh` (large viewport) so phone toolbar show/hide does not resize them; mission, calc and vision use plain `vh`.

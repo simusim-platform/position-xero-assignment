@@ -32,6 +32,8 @@ import {
   THRESHOLD_FRAGMENT,
 } from './shaders/composite';
 import { CursorWake } from './wake';
+import { WORKS_COUNT } from '../content/works';
+import { magnet } from './works/panels';
 
 /** Device pixel ratio cap for the canvas and full-size buffers. */
 export const MAX_PIXEL_RATIO = 1.5;
@@ -59,10 +61,23 @@ export interface ScrollState {
   velocity: number;
 }
 
+/** Smoothed works-gallery motion, derived from `ScrollState.worksProgress` (spec m7 §10). */
+export interface WorksMotion {
+  /** Smoothed progress through the gallery runway (0–1). */
+  progress: number;
+  /** Panel index, magnet-pulled toward whole values: 1 = first project centred. */
+  index: number;
+  /** How fast `progress` is moving, in panels (drives the panels' sideways smear). */
+  velocity: number;
+  /** Wall art page: a slower-smoothed progress × (count + 1). */
+  page: number;
+}
+
 export interface FrameContext {
   dt: number;
   time: number;
   scroll: Readonly<ScrollState>;
+  works: Readonly<WorksMotion>;
   lerper: Lerper;
   animator: Animator;
   stage: Stage;
@@ -123,6 +138,9 @@ export class Stage {
   /** Light-scene wipe target (0–1) and service cross-fade (0–1), set by layers. */
   missionVisible = 0;
   serviceVisible = 0;
+  /** Whether the thumbs scene is drawn this frame (set by the works panels). */
+  thumbsActive = false;
+  readonly works: WorksMotion = { progress: 0, index: 0, velocity: 0, page: 0 };
 
   private container!: HTMLElement;
   private layers: StageLayer[] = [];
@@ -392,6 +410,7 @@ export class Stage {
     const time = this.clock.elapsedTime;
     this.animator.update(dt);
     this.lerper.update(dt);
+    this.updateWorksMotion();
     this.noise.render(time);
     this.wake.update();
     this.passes.mix.uniforms.uPointerTex.value = this.wake.texture;
@@ -419,6 +438,7 @@ export class Stage {
       dt,
       time,
       scroll: this.scroll,
+      works: this.works,
       lerper: this.lerper,
       animator: this.animator,
       stage: this,
@@ -445,7 +465,7 @@ export class Stage {
       r.setRenderTarget(t.service);
       r.render(this.serviceView.scene, this.serviceView.camera);
     }
-    const thumbs = this.thumbsScene.children.length > 0;
+    const thumbs = this.thumbsActive;
     if (thumbs || !this.thumbsCleared) {
       r.setRenderTarget(t.thumbs);
       r.setClearColor(0x000000, 0);
@@ -461,6 +481,17 @@ export class Stage {
     this.passes.blurV.render(r, t.bloomA);
     this.passes.final.uniforms.uLoaded.value = this.animator.get('loaded');
     this.passes.final.render(r, null);
+  }
+
+  /** Gallery lerps: progress (rate 1), magnet index (0.5) and wall page (0.7). */
+  private updateWorksMotion(): void {
+    const raw = this.scroll.worksProgress;
+    const steps = WORKS_COUNT + 1;
+    const w = this.works;
+    w.progress = this.lerper.follow('worksProgress', raw, 1);
+    w.index = this.lerper.follow('worksIndex', magnet(w.progress * steps), 0.5);
+    w.velocity = this.lerper.velocity('worksProgress') * steps;
+    w.page = this.lerper.follow('bgQuadProgress', raw, 0.7) * steps;
   }
 
   /** Main scene; a refractive object goes on top in a second pass over a copy of the rest. */
