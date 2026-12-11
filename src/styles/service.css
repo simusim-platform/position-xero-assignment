@@ -1,0 +1,143 @@
+/*
+ * Service copy (`.service-layer`): fixed over the service scene, one item at a time,
+ * bottom-left over a dark backdrop. Opacities are written per frame or tweened by
+ * src/ui/service.ts; nothing here transitions. Spec m10 §5.1.
+ */
+.service-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.service-item {
+  position: absolute;
+  left: 5vw;
+  bottom: 16vh;
+  width: min(64ch, 54vw);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  opacity: 0;
+}
+
+/* Dark backdrop fading out to the right, so the text reads over the bright panels. */
+.service-item::before {
+  content: '';
+  position: absolute;
+  inset: -40px -60px -40px -5vw;
+  z-index: -1;
+  background: radial-gradient(
+    115% 110% at 0% 50%,
+    rgba(5, 7, 10, 0.94),
+    rgba(5, 7, 10, 0.86) 46%,
+    rgba(5, 7, 10, 0) 80%
+  );
+}
+
+.service-item__icon {
+  margin-bottom: 22px;
+  padding: 2px 0 2px 12px;
+  border: 0;
+  border-left: 2px solid var(--heat);
+  border-radius: 0;
+  font-family: var(--mono);
+  font-weight: 400;
+  font-size: 10px;
+  line-height: 1.5;
+  letter-spacing: 0.22em;
+  text-align: left;
+  color: var(--ink-05);
+}
+
+.service-item__icon--lg {
+  border-left-color: var(--signal);
+}
+
+.service-item__title {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: max(40px, 3vw);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+
+.service-item__desc {
+  align-self: flex-start;
+  width: 100%;
+  margin-top: 1.4vw;
+  font-family: var(--text);
+  font-size: max(15px, 0.91vw);
+  line-height: 1.75;
+  letter-spacing: 0.005em;
+  color: var(--ink-05);
+}
+
+.service-item__en {
+  width: 34em;
+  margin-top: 26px;
+  font-family: var(--mono);
+  font-weight: 400;
+  font-size: 10px;
+  line-height: 1.9em;
+  letter-spacing: 0.22em;
+  white-space: pre-wrap;
+  color: var(--ink-30);
+}
+
+@media (max-width: 768px) {
+  .service-item {
+    left: 6vw;
+    bottom: 12vh;
+    width: 88vw;
+  }
+  .service-item::before {
+    inset: -52px -12vw -46px;
+    background: linear-gradient(
+      rgba(5, 7, 10, 0),
+      rgba(5, 7, 10, 0.88) 16%,
+      rgba(5, 7, 10, 0.93) 42%,
+      rgba(5, 7, 10, 0.93) 62%,
+      rgba(5, 7, 10, 0.88) 84%,
+      rgba(5, 7, 10, 0)
+    );
+  }
+  .service-item__icon {
+    font-size: 13px;
+    letter-spacing: 0.14em;
+  }
+  .service-item__en {
+    width: auto;
+    max-width: 94vw;
+    font-size: 13px;
+    line-height: 1.7em;
+    letter-spacing: 0.08em;
+  }
+}
+
+/* Without the 3D stage the services sit in the page flow, fully visible. */
+body.no-3d .service-layer,
+html:not(.js) .service-layer {
+  position: relative;
+  inset: auto;
+  opacity: 1;
+  pointer-events: auto;
+  overflow: visible;
+  padding: 9vh 5vw;
+}
+body.no-3d .service-item,
+html:not(.js) .service-item {
+  position: static;
+  inset: auto;
+  transform: none;
+  opacity: 1;
+  width: auto;
+  max-width: 68ch;
+  margin-bottom: 7vh;
+}
+body.no-3d .service-item::before,
+html:not(.js) .service-item::before {
+  display: none;
+}

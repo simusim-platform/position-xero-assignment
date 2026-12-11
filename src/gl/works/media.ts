@@ -2,7 +2,8 @@
  * Works media: one 1024×576 canvas texture per project for the panels and a 64×36 copy of
  * it for the wall's colour glow. Each canvas starts with generated art (seeded, so every
  * load paints the same picture) and is replaced by the project's screenshot if one is set
- * and loads. Spec m7 §4.
+ * and loads. Spec m7 §4. The three service panels (M10, spec m10 §7.5) live here too; their
+ * art is repainted every 0.12 s while the service scene is drawn, so it moves.
  */
 import {
   CanvasTexture,
@@ -11,14 +12,19 @@ import {
   SRGBColorSpace,
   type Texture,
 } from 'three';
-import { WORKS, rootUrl, type WorkRecord } from '../../content/works';
-import type { StageLayer } from '../stage';
+import { SERVICE_ART, SERVICE_SEED, WORKS, rootUrl, type WorkRecord } from '../../content/works';
+import type { FrameContext, StageLayer } from '../stage';
 
 export const ART_WIDTH = 1024;
 export const ART_HEIGHT = 576;
 const GLOW_WIDTH = 64;
 const GLOW_HEIGHT = 36;
 const ART_ASPECT = ART_WIDTH / ART_HEIGHT;
+/** Canvas size for a service panel with a photo (the original's 1600×900 screenshots). */
+const PHOTO_WIDTH = 1600;
+const PHOTO_HEIGHT = 900;
+/** Service art repaints at most this often (s). */
+export const SERVICE_REPAINT = 0.12;
 
 /** Faces used by the art; it is repainted once they are in (they may load after boot). */
 const ART_FACES = ['700 104px Archivo', '400 32px "IBM Plex Mono"'];
@@ -41,7 +47,7 @@ export function drawWorkArt(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
-  item: Pick<WorkRecord, 'title' | 'sub' | 'pal'>,
+  item: Pick<WorkRecord, 'title' | 'sub' | 'pal' | 'bright'>,
   seed: number,
   time = 0,
 ): void {
@@ -60,8 +66,9 @@ export function drawWorkArt(
     ctx.save();
     ctx.translate(w * random(), h * random());
     ctx.rotate(random() * Math.PI + time * 0.1 * (odd ? 1 : -1));
-    ctx.globalAlpha = 0.1 + random() * 0.18;
-    ctx.fillStyle = odd ? '#ffffff' : '#000000';
+    // Bright art: fainter stripes, all white. Same number of random() calls either way.
+    ctx.globalAlpha = item.bright ? 0.08 + random() * 0.1 : 0.1 + random() * 0.18;
+    ctx.fillStyle = odd || item.bright ? '#ffffff' : '#000000';
     const band = w * (0.04 + random() * 0.08);
     ctx.fillRect(-w, -band / 2, 2 * w, band);
     ctx.restore();
@@ -105,6 +112,8 @@ export function drawWorkArt(
 interface MediaItem {
   record: WorkRecord;
   seed: number;
+  width: number;
+  height: number;
   canvas: HTMLCanvasElement;
   glow: HTMLCanvasElement;
   texture: CanvasTexture;
@@ -129,27 +138,43 @@ function makeCanvas(w: number, h: number): HTMLCanvasElement {
   return canvas;
 }
 
+function createItem(record: WorkRecord, seed: number, photoSize: boolean): MediaItem {
+  // A configured photo gets a canvas at its own size; generated art is painted at 1024×576.
+  const width = photoSize && record.img ? PHOTO_WIDTH : ART_WIDTH;
+  const height = photoSize && record.img ? PHOTO_HEIGHT : ART_HEIGHT;
+  const canvas = makeCanvas(width, height);
+  const glow = makeCanvas(GLOW_WIDTH, GLOW_HEIGHT);
+  return {
+    record,
+    seed,
+    width,
+    height,
+    canvas,
+    glow,
+    texture: canvasTexture(canvas, 4),
+    glowTexture: canvasTexture(glow, 1),
+    hasImage: false,
+  };
+}
+
 export class WorksMedia implements StageLayer {
   private items: MediaItem[];
+  private services: MediaItem[];
   private disposed = false;
+  private lastRepaint = -Infinity;
+  /** Bumped on every service repaint (a probe for tests: about 8 per second while drawn). */
+  serviceVersion = 0;
 
-  constructor(records: readonly WorkRecord[] = WORKS) {
-    this.items = records.map((record, seed) => {
-      const canvas = makeCanvas(ART_WIDTH, ART_HEIGHT);
-      const glow = makeCanvas(GLOW_WIDTH, GLOW_HEIGHT);
-      const item: MediaItem = {
-        record,
-        seed,
-        canvas,
-        glow,
-        texture: canvasTexture(canvas, 4),
-        glowTexture: canvasTexture(glow, 1),
-        hasImage: false,
-      };
+  constructor(
+    records: readonly WorkRecord[] = WORKS,
+    services: readonly WorkRecord[] = SERVICE_ART,
+  ) {
+    this.items = records.map((record, seed) => createItem(record, seed, false));
+    this.services = services.map((record, i) => createItem(record, SERVICE_SEED + i, true));
+    for (const item of [...this.items, ...this.services]) {
       this.paintArt(item);
-      if (record.img) this.loadImage(item, rootUrl(record.img));
-      return item;
-    });
+      if (item.record.img) this.loadImage(item, rootUrl(item.record.img));
+    }
     this.repaintWhenFontsLoad();
   }
 
@@ -173,27 +198,53 @@ export class WorksMedia implements StageLayer {
     return this.items[i]?.hasImage ?? false;
   }
 
-  /** Works art is static; only service art (M10) will animate here. */
-  update(): void {}
+  get serviceCount(): number {
+    return this.services.length;
+  }
+
+  serviceTexture(i: number): Texture {
+    return this.pick(this.services, i).texture;
+  }
+
+  serviceBlurTexture(i: number): Texture {
+    return this.pick(this.services, i).glowTexture;
+  }
+
+  /**
+   * Works art is static. Service art without a photo is repainted with the clock, at most
+   * every SERVICE_REPAINT s, and only while the stage draws the service scene (it was drawn
+   * last frame): nobody sees it otherwise, and each repaint re-uploads three textures.
+   */
+  update({ time, stage }: FrameContext): void {
+    if (!stage.serviceDrawn) return;
+    if (time - this.lastRepaint < SERVICE_REPAINT) return;
+    this.lastRepaint = time;
+    for (const item of this.services) if (!item.hasImage) this.paintArt(item, time);
+    this.serviceVersion++;
+  }
 
   dispose(): void {
     this.disposed = true;
-    for (const item of this.items) {
+    for (const item of [...this.items, ...this.services]) {
       item.texture.dispose();
       item.glowTexture.dispose();
     }
   }
 
   private item(i: number): MediaItem {
-    const item = this.items[Math.min(Math.max(i, 0), this.items.length - 1)];
-    if (!item) throw new Error('works media has no items');
+    return this.pick(this.items, i);
+  }
+
+  private pick(list: MediaItem[], i: number): MediaItem {
+    const item = list[Math.min(Math.max(i, 0), list.length - 1)];
+    if (!item) throw new Error('media list is empty');
     return item;
   }
 
-  private paintArt(item: MediaItem): void {
+  private paintArt(item: MediaItem, time = 0): void {
     const ctx = item.canvas.getContext('2d');
     if (!ctx) return;
-    drawWorkArt(ctx, ART_WIDTH, ART_HEIGHT, item.record, item.seed);
+    drawWorkArt(ctx, item.width, item.height, item.record, item.seed, time);
     this.refresh(item);
   }
 
@@ -214,12 +265,13 @@ export class WorksMedia implements StageLayer {
       const ctx = item.canvas.getContext('2d');
       if (!ctx) return;
       // Cover-fit, centred.
-      const s = Math.max(ART_WIDTH / image.width, ART_HEIGHT / image.height);
-      ctx.clearRect(0, 0, ART_WIDTH, ART_HEIGHT);
+      const { width, height } = item;
+      const s = Math.max(width / image.width, height / image.height);
+      ctx.clearRect(0, 0, width, height);
       ctx.drawImage(
         image,
-        (ART_WIDTH - image.width * s) / 2,
-        (ART_HEIGHT - image.height * s) / 2,
+        (width - image.width * s) / 2,
+        (height - image.height * s) / 2,
         image.width * s,
         image.height * s,
       );
@@ -243,7 +295,9 @@ export class WorksMedia implements StageLayer {
     void Promise.allSettled(ART_FACES.map((face) => fonts.load(face)))
       .then(() => {
         if (this.disposed) return;
-        for (const item of this.items) if (!item.hasImage) this.paintArt(item);
+        for (const item of [...this.items, ...this.services]) {
+          if (!item.hasImage) this.paintArt(item);
+        }
       })
       .catch(() => undefined);
   }

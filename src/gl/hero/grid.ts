@@ -107,6 +107,11 @@ export class GridTunnel {
     this.uniforms.uScale.value.set(scale, scale, 1);
   }
 
+  /** Line cells across and down (64 × 64 unless set; the crosses stay 9 × 9). */
+  setGrid(x: number, y: number): void {
+    this.uniforms.uGrid.value.set(x, y);
+  }
+
   setScroll(value: number): void {
     this.uniforms.uScroll.value = value;
   }

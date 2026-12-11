@@ -1,6 +1,7 @@
 /**
  * Blocky display lettering drawn on a 2D canvas: the brand X plus a few straight-stroke
- * letters, used as the XERO texture on the hero wall and wordmark (spec m5 §3.3).
+ * letters, used as the XERO texture on the hero wall and wordmark (spec m5 §3.3) and the
+ * SERVICES band on the service scene's ghost wall (spec m10 §7.4).
  */
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from 'three';
 
@@ -142,6 +143,26 @@ function letterShapes(letter: string, w: number, h: number, a: number): Point[][
         rect(w - a, 0.5 * h, a, 0.5 * h),
         rect(0, h - a, w, a),
       ];
+    case 'V':
+      // Two strokes from the top corners down to a foot `a` wide at the bottom centre.
+      return [
+        [
+          [0, 0],
+          [a, 0],
+          [(w + a) / 2, h],
+          [(w - a) / 2, h],
+        ],
+        [
+          [w - a, 0],
+          [w, 0],
+          [(w + a) / 2, h],
+          [(w - a) / 2, h],
+        ],
+      ];
+    case 'I':
+      return [rect((w - a) / 2, 0, a, h)];
+    case 'C':
+      return [rect(0, 0, w, a), rect(0, 0, a, h), rect(0, h - a, w, a)];
     default:
       return [];
   }
@@ -202,9 +223,12 @@ export function drawLettering(
   const ctx = canvas.getContext('2d');
   if (!ctx) return canvas;
   ctx.fillStyle = '#ffffff';
+  const letters = [...text];
+  const em = letters.reduce((sum, l) => sum + (LETTER_WIDTH[l] ?? 1), 0);
+  // Shrink a word that would not fit across the canvas (SERVICES at 148 px), never grow one.
+  size = Math.min(size, width / (em + gap * (letters.length - 1)));
   const strokePx = size * stroke;
   const gapPx = size * gap;
-  const letters = [...text];
   const widths = letters.map((l) => size * (LETTER_WIDTH[l] ?? 1));
   const total = widths.reduce((sum, w) => sum + w, 0) + gapPx * (letters.length - 1);
   let x = (width - total) / 2;
@@ -233,5 +257,17 @@ export const XERO_SIZE = { width: 1204, height: 250 } as const;
 export function createXeroTexture(): CanvasTexture {
   return letteringTexture(
     drawLettering('XERO', XERO_SIZE.width, XERO_SIZE.height, 190, { stroke: 0.22, gap: 0.2 }),
+  );
+}
+
+/** Size of the SERVICES band canvas (px). */
+export const SERVICES_SIZE = { width: 1074, height: 192 } as const;
+
+export function createServicesTexture(): CanvasTexture {
+  return letteringTexture(
+    drawLettering('SERVICES', SERVICES_SIZE.width, SERVICES_SIZE.height, 148, {
+      stroke: 0.24,
+      gap: 0.12,
+    }),
   );
 }

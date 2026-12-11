@@ -22,7 +22,9 @@ export const RUNWAY_ROLES: Record<RunwayName, RunwayRole> = {
   mission: { rail: 'mission', light: true },
   calc: { rail: 'calc', light: true },
   vision: { rail: 'vision', light: true },
-  'vision-out': { rail: 'service', light: true },
+  // Dark from the vision-bottom snap stop on, as the original reads scrolling down (spec m10
+  // §2.3). Scrolling up the original turns light again at vision-out top; ours at its bottom.
+  'vision-out': { rail: 'service', light: false },
   'service-in': { rail: 'service', light: false },
   service: { rail: 'service', light: false },
   cognexa: { rail: null, light: false },

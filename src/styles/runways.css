@@ -61,10 +61,12 @@
   min-height: 0;
 }
 
-/* 225 vh per service; two services → 450 vh. */
+/* One 150lvh item per service panel (3 → 450lvh). */
 .runway--service {
   min-height: 0;
-  height: calc(var(--service-count, 2) * 225vh);
+}
+.service-scroll__item {
+  height: 150lvh;
 }
 
 .runway--cognexa {
@@ -79,6 +81,8 @@ html:not(.js) .runway {
   margin: 0;
 }
 html:not(.js) .works-scroll,
-body.no-3d .works-scroll {
+body.no-3d .works-scroll,
+html:not(.js) .service-scroll,
+body.no-3d .service-scroll {
   display: none;
 }

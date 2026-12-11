@@ -33,6 +33,11 @@ export function visionProgress(runways: RunwayRegistry, y: number, vh: number): 
   return clamp01((y - (runways.span('vision').start - vh)) / vh);
 }
 
+/** Vision out: vision-out runway top at the viewport bottom → at the viewport top (M10). */
+export function visionOutProgress(runways: RunwayRegistry, y: number, vh: number): number {
+  return clamp01((y - (runways.span('vision-out').start - vh)) / vh);
+}
+
 /**
  * The reveal "magnet": below one half the shown progress trails at 70 %, from one half on it
  * jumps ahead (0.5 → 0.65), so the copy lands in two beats.
@@ -65,7 +70,7 @@ export function maskHeight(missionIn: number): number {
 }
 
 /**
- * Shared controller for the `.mv` copy layers (mission now, vision later): smoothed
+ * Shared controller for the `.mv` copy layers (mission and vision): smoothed
  * entry, the magnet, title stroke and fill, staggered lines and the exit blur.
  */
 export class MvLayer {
@@ -148,6 +153,31 @@ export function initMission(engine: ScrollEngine): MissionCopy | null {
     const vh = window.innerHeight;
     const runways = engine.runways;
     copy.update(missionInProgress(runways, y, vh), calcInProgress(runways, y, vh), dt);
+  });
+  return copy;
+}
+
+/**
+ * Run the vision copy ("THE FIRST 90 DAYS") every animation frame: in with `vision`, out with
+ * `visionOut`. Its columns are not `.mv__line`s, so they show with the layer (spec m10 §4).
+ * Added after the calculator's ticker, so the frame order is mission → calc → vision.
+ */
+export function initVision(engine: ScrollEngine): MvLayer | null {
+  const el = document.querySelector<HTMLElement>('.mv--vision');
+  if (!el) return null;
+  const copy = new MvLayer(el);
+  let y = window.scrollY;
+  engine.subscribe((frame) => {
+    y = frame.y;
+  });
+  let last = -1;
+  gsap.ticker.add(() => {
+    const now = performance.now();
+    const dt = last < 0 ? 0.016 : Math.min(0.05, (now - last) / 1000);
+    last = now;
+    const vh = window.innerHeight;
+    const runways = engine.runways;
+    copy.update(visionProgress(runways, y, vh), visionOutProgress(runways, y, vh), dt);
   });
   return copy;
 }
