@@ -401,9 +401,10 @@ test.describe('mission copy', () => {
     await expect(mv).toHaveAttribute('data-visible', /true|false/);
     const order = await page.evaluate(() => {
       const el = document.querySelector('.mv--mission');
-      return [el?.previousElementSibling?.className, el?.nextElementSibling?.tagName];
+      return [el?.previousElementSibling?.className, el?.nextElementSibling?.className];
     });
-    expect(order).toEqual(['works-layer', 'MAIN']);
+    // M9 puts the calculator layer between the mission copy and <main>.
+    expect(order).toEqual(['works-layer', 'calc']);
     await expect(mv.locator('h2.mv__heading .visually-hidden')).toHaveText('Position zero');
     const svg = mv.locator('svg.mv__ttl');
     await expect(svg).toHaveAttribute('viewBox', '0 0 980 99');

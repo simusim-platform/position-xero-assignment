@@ -11,6 +11,7 @@ import './styles/kv.css';
 import './styles/works-intro.css';
 import './styles/works.css';
 import './styles/mission.css';
+import './styles/calc.css';
 import './styles/ledger.css';
 import './styles/outro.css';
 import './styles/footer.css';
@@ -27,6 +28,8 @@ import { WorksMedia } from './gl/works/media';
 import { WorksPanels } from './gl/works/panels';
 import { MissionScene } from './gl/mission/mission';
 import { calcInProgress, initMission, missionInProgress, worksOutroProgress } from './ui/mission';
+import { initCalc, initCalcController } from './ui/calc';
+import { applyCurrency } from './ui/currency';
 
 /** Without WebGL (or with reduced motion) the page drops the 3D stage for a static layout. */
 function useFallback(boot: LoaderBoot): void {
@@ -43,6 +46,10 @@ function main(): void {
   initSideMenu();
   const engine = createScrollEngine();
   initScrollChrome(engine);
+  applyCurrency();
+  // The calculator's maths run in every layout (deliberate fix: the original only starts
+  // them with the WebGL stage, so its static page never updates the outputs). Spec m9 §8.5.
+  initCalcController();
 
   let stage: Stage | null = null;
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -73,6 +80,8 @@ function main(): void {
       initWorksIntro(engine);
       initWorks(engine);
       initMission(engine);
+      // After the mission layer, so each frame updates mission then calc, as the original.
+      initCalc(engine);
       void loader.finish(s.ready, {
         beforeHide: (l) => s.setLoaderTexture(l.snapshot()),
         afterHide: (playedIntro) => s.onLoadingComplete(playedIntro ? 3 : 1.2),
