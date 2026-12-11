@@ -96,8 +96,9 @@ test.describe('scroll chrome', () => {
     [13074, 'calc', 'true', 'calc', 8],
     [14971, 'vision', 'true', 'vision', 9],
     [15400, 'vision', 'true', 'vision', 10],
-    [16200, 'vision_out', 'true', 'service', 10],
-    [17200, 'vision_out', 'true', 'service', 11],
+    // Dark from vision-out on, as the original reads scrolling down (spec m10 §2.3).
+    [16200, 'vision_out', 'false', 'service', 10],
+    [17200, 'vision_out', 'false', 'service', 11],
     [17950, 'service_in', 'false', 'service', 12],
     [19300, 'service', 'false', 'service', 12],
     [22500, 'cognexa', 'false', null, 12],

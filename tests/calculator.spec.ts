@@ -321,10 +321,11 @@ test.describe('calculator markup and outputs', () => {
       return [
         el?.parentElement?.tagName,
         el?.previousElementSibling?.className,
-        el?.nextElementSibling?.tagName,
+        el?.nextElementSibling?.className,
       ];
     });
-    expect(order).toEqual(['BODY', 'mv mv--mission', 'MAIN']);
+    // M10 puts the vision copy (then the service layer) between the calculator and <main>.
+    expect(order).toEqual(['BODY', 'mv mv--mission', 'mv mv--vision']);
     await expect(calc).toHaveAttribute('data-visible', /true|false/);
     await expect(calc.locator('.calc__kicker')).toHaveText('FREE TOOL');
     await expect(calc.locator('h2.calc__title')).toHaveText(
