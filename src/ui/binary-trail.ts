@@ -177,6 +177,7 @@ export class BinaryTrail {
   }
 
   destroy(): void {
+    window.clearTimeout(this.resizeTimer);
     window.removeEventListener('resize', this.onResize);
     window.removeEventListener('pointermove', this.onMove);
     document.documentElement.removeEventListener('pointerleave', this.onLeave);

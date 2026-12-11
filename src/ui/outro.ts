@@ -10,6 +10,8 @@
  */
 import { gsap } from 'gsap';
 import type { ScrollEngine } from '../scroll/engine';
+import type { Teardown } from '../util/teardown';
+import { debugHooksEnabled } from '../util/debug';
 
 /** Wait between play() and the start of the construction: the X slide plus a short pause. */
 export const BUILD_DELAY_MS = 1100;
@@ -105,9 +107,23 @@ export function markTarget(w: number): number {
   return w > 768 ? 36 : 6;
 }
 
-/** Scroll positions where the trigger starts ("top bottom") and plays ("300px bottom"). */
-export function triggerRange(outroTop: number, vh: number): { start: number; end: number } {
-  return { start: outroTop - vh, end: outroTop - vh + TRIGGER_RUN };
+export interface TriggerRange {
+  start: number;
+  end: number;
+}
+
+/**
+ * Scroll positions where the trigger starts ("top bottom") and plays ("300px bottom"), written
+ * into `out` (the scroll handler passes its own object, so nothing is allocated per update).
+ */
+export function triggerRange(
+  outroTop: number,
+  vh: number,
+  out: TriggerRange = { start: 0, end: 0 },
+): TriggerRange {
+  out.start = outroTop - vh;
+  out.end = outroTop - vh + TRIGGER_RUN;
+  return out;
 }
 
 export type TriggerAction = 'play' | 'reverse' | null;
@@ -525,6 +541,7 @@ export interface OutroState {
  */
 export class OutroScene {
   private trigger = new OutroTrigger();
+  private range: TriggerRange = { start: 0, end: 0 };
   private glow: OutroGlow;
   private build: OutroBuild;
   /** Tweened mark position, % of the canvas width (NaN until first moved). */
@@ -607,8 +624,10 @@ export class OutroScene {
       this.height = r.height;
       this.measureMark();
     }
-    const { start, end } = triggerRange(this.top, window.innerHeight);
-    const action = this.trigger.update(y, start, end);
+    // Reduced motion (switched on at runtime) freezes the outro where it is.
+    if (this.paused) return;
+    const range = triggerRange(this.top, window.innerHeight, this.range);
+    const action = this.trigger.update(y, range.start, range.end);
     if (action === 'play') this.play();
     else if (action === 'reverse') this.reverse();
   }
@@ -687,14 +706,27 @@ export class OutroScene {
     this.frames++;
   }
 
-  /** Stop drawing (reduced motion switched on at runtime): blank canvases, X left where it is. */
+  /**
+   * Reduced motion switched on at runtime: the trigger stops, a running X slide jumps to its end
+   * and both canvases are blanked. Switching it off again lets the next scroll update resume.
+   */
   setPaused(paused: boolean): void {
     this.paused = paused;
     if (paused) {
+      this.markTween?.progress(1);
+      this.markTween?.kill();
+      this.markTween = null;
       this.glow.clear();
       this.build.clear();
       this.drawnT = -1;
     }
+  }
+
+  /** Stop the X tween (the page's teardown). */
+  destroy(): void {
+    this.markTween?.kill();
+    this.markTween = null;
+    this.paused = true;
   }
 
   state(): OutroState {
@@ -708,19 +740,11 @@ export class OutroScene {
   }
 }
 
-/** Write the current year into every `[data-year]` (all layouts). */
-export function applyYear(root: ParentNode = document): void {
-  const year = String(new Date().getFullYear());
-  root.querySelectorAll<HTMLElement>('[data-year]').forEach((el) => {
-    el.textContent = year;
-  });
-}
-
 /**
  * Start the outro on the 3D path: scroll trigger from the engine, drawing on the GSAP ticker.
  * `?capture` seeds the glow and freezes its drift, for repeatable screenshots.
  */
-export function initOutro(engine: ScrollEngine): OutroScene | null {
+export function initOutro(engine: ScrollEngine, scope: Teardown): OutroScene | null {
   const root = document.getElementById('outro');
   const mark = document.getElementById('outro-mark');
   const glow = document.getElementById('outro-glow');
@@ -735,15 +759,17 @@ export function initOutro(engine: ScrollEngine): OutroScene | null {
   }
   const capture = new URLSearchParams(window.location.search).has('capture');
   const scene = new OutroScene(root, mark, glow, build, { capture });
-  window.addEventListener('resize', () => scene.resize());
-  engine.subscribe((frame, runways) => scene.onScroll(frame.y, runways.version));
-  gsap.ticker.add((time, deltaTime) => scene.tick(time, deltaTime / 1000));
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-  reduced.addEventListener('change', () => scene.setPaused(reduced.matches));
-  window.__outro = {
-    state: () => scene.state(),
-    seek: (t: number) => scene.seek(t),
-  };
+  scope.listen(window, 'resize', () => scene.resize());
+  scope.subscribe(engine, (frame, runways) => scene.onScroll(frame.y, runways.version));
+  scope.tick((time, deltaTime) => scene.tick(time, deltaTime / 1000));
+  scope.media('(prefers-reduced-motion: reduce)', (reduced) => scene.setPaused(reduced));
+  scope.add(() => scene.destroy());
+  if (debugHooksEnabled()) {
+    window.__outro = {
+      state: () => scene.state(),
+      seek: (t: number) => scene.seek(t),
+    };
+  }
   return scene;
 }
 

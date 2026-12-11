@@ -7,8 +7,8 @@
  *   it inert while hidden. Only with the 3D stage; the static layout keeps it in the flow.
  * Spec m9 §4, §5.
  */
-import { gsap } from 'gsap';
 import type { ScrollEngine } from '../scroll/engine';
+import type { Teardown } from '../util/teardown';
 import { FIELD_FORMATS, calculate, rangeFill, type CalcField } from './calc-math';
 import { calcInProgress, visionProgress } from './mission';
 
@@ -117,9 +117,11 @@ export class CalcLayer {
     // Written even while hidden, as in the original.
     this.root.style.filter = `blur(${f.blur}px)`;
     this.root.dataset.visible = String(f.visible);
-    // The open phone menu also makes the page inert; don't undo that while it is open.
+    // The open phone menu also makes the page inert; don't undo that while it is open. Faded
+    // all the way out (still "visible" until vision 0.98) it is inert too, so focus can't land
+    // on controls nobody can see.
     const menuOpen = document.documentElement.classList.contains('menu-open');
-    this.root.toggleAttribute('inert', !f.visible || menuOpen);
+    this.root.toggleAttribute('inert', !f.visible || f.opacity < 0.01 || menuOpen);
   }
 }
 
@@ -133,16 +135,16 @@ export function initCalcController(): CalcController | null {
  * Run the layer fade every animation frame. Added after the mission layer's ticker, so the
  * order mission → calc matches the original's frame. Only called when the stage is up.
  */
-export function initCalc(engine: ScrollEngine): CalcLayer | null {
+export function initCalc(engine: ScrollEngine, scope: Teardown): CalcLayer | null {
   const root = document.querySelector<HTMLElement>('.calc');
   if (!root) return null;
   const layer = new CalcLayer(root);
   let y = window.scrollY;
-  engine.subscribe((frame) => {
+  scope.subscribe(engine, (frame) => {
     y = frame.y;
   });
   let last = -1;
-  gsap.ticker.add(() => {
+  scope.tick(() => {
     const now = performance.now();
     const dt = last < 0 ? 0.016 : Math.min(0.05, (now - last) / 1000);
     last = now;

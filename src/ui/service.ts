@@ -5,6 +5,7 @@
  */
 import { gsap } from 'gsap';
 import type { ScrollEngine } from '../scroll/engine';
+import type { Teardown } from '../util/teardown';
 import type { RunwayRegistry } from '../scroll/registry';
 import type { Stage } from '../gl/stage';
 
@@ -109,15 +110,19 @@ export class ServiceCopy {
  * Run the service copy every animation frame, after the vision copy. Only called when the 3D
  * stage is up: the section and the cover come from the stage.
  */
-export function initService(engine: ScrollEngine, stage: Stage): ServiceCopy | null {
+export function initService(
+  engine: ScrollEngine,
+  stage: Stage,
+  scope: Teardown,
+): ServiceCopy | null {
   const root = document.querySelector<HTMLElement>('.service-layer');
   if (!root) return null;
   const copy = new ServiceCopy(root);
   let y = window.scrollY;
-  engine.subscribe((frame) => {
+  scope.subscribe(engine, (frame) => {
     y = frame.y;
   });
-  gsap.ticker.add(() => {
+  scope.tick(() => {
     const vh = window.innerHeight;
     const runways = engine.runways;
     copy.update(

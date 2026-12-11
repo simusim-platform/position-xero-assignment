@@ -3,8 +3,8 @@
  * the black frame left by the reel peel, and out again into the ledger. Driven by the raw
  * cognexa progress, unsmoothed. Spec m11 §2.2, §3.2.
  */
-import { gsap } from 'gsap';
 import type { ScrollEngine } from '../scroll/engine';
+import type { Teardown } from '../util/teardown';
 import type { RunwayRegistry } from '../scroll/registry';
 import { serviceItemSpan } from '../scroll/sections';
 import type { Stage } from '../gl/stage';
@@ -66,15 +66,19 @@ export class CognexaLayer {
  * Run the Cognexa layer every animation frame, after the service copy. Only called when the 3D
  * stage is up: on the static page the layer stays in the flow.
  */
-export function initCognexa(engine: ScrollEngine, stage: Stage): CognexaLayer | null {
+export function initCognexa(
+  engine: ScrollEngine,
+  stage: Stage,
+  scope: Teardown,
+): CognexaLayer | null {
   const root = document.querySelector<HTMLElement>('.cognexa');
   if (!root) return null;
   const layer = new CognexaLayer(root);
   let y = window.scrollY;
-  engine.subscribe((frame) => {
+  scope.subscribe(engine, (frame) => {
     y = frame.y;
   });
-  gsap.ticker.add(() => {
+  scope.tick(() => {
     layer.update(cognexaProgress(engine.runways, y, window.innerHeight), stage.currentSection);
   });
   return layer;

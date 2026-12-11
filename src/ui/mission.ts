@@ -4,8 +4,8 @@
  * `calcIn`. A CSS mask opens it from the bottom-left in step with the WebGL wipe.
  * Every value is written per animation frame; there are no CSS transitions. Spec m8 §2, §9.
  */
-import { gsap } from 'gsap';
 import type { ScrollEngine } from '../scroll/engine';
+import type { Teardown } from '../util/teardown';
 import type { RunwayRegistry } from '../scroll/registry';
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
@@ -137,16 +137,16 @@ export class MissionCopy extends MvLayer {
  * Run the mission copy every animation frame (after the scroll engine's own tick, so it
  * sees this frame's position). Only called when the 3D stage is up.
  */
-export function initMission(engine: ScrollEngine): MissionCopy | null {
+export function initMission(engine: ScrollEngine, scope: Teardown): MissionCopy | null {
   const el = document.querySelector<HTMLElement>('.mv--mission');
   if (!el) return null;
   const copy = new MissionCopy(el);
   let y = window.scrollY;
-  engine.subscribe((frame) => {
+  scope.subscribe(engine, (frame) => {
     y = frame.y;
   });
   let last = -1;
-  gsap.ticker.add(() => {
+  scope.tick(() => {
     const now = performance.now();
     const dt = last < 0 ? 0.016 : Math.min(0.05, (now - last) / 1000);
     last = now;
@@ -162,16 +162,16 @@ export function initMission(engine: ScrollEngine): MissionCopy | null {
  * `visionOut`. Its columns are not `.mv__line`s, so they show with the layer (spec m10 §4).
  * Added after the calculator's ticker, so the frame order is mission → calc → vision.
  */
-export function initVision(engine: ScrollEngine): MvLayer | null {
+export function initVision(engine: ScrollEngine, scope: Teardown): MvLayer | null {
   const el = document.querySelector<HTMLElement>('.mv--vision');
   if (!el) return null;
   const copy = new MvLayer(el);
   let y = window.scrollY;
-  engine.subscribe((frame) => {
+  scope.subscribe(engine, (frame) => {
     y = frame.y;
   });
   let last = -1;
-  gsap.ticker.add(() => {
+  scope.tick(() => {
     const now = performance.now();
     const dt = last < 0 ? 0.016 : Math.min(0.05, (now - last) / 1000);
     last = now;
