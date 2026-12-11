@@ -44,6 +44,7 @@ import { initCalc, initCalcController } from './ui/calc';
 import { cognexaInProgress, cognexaProgress, initCognexa } from './ui/cognexa';
 import { BinaryTrail, isLightSection } from './ui/binary-trail';
 import { applyCurrency } from './ui/currency';
+import { applyYear, initOutro } from './ui/outro';
 
 /** Without WebGL (or with reduced motion) the page drops the 3D stage for a static layout. */
 function useFallback(boot: LoaderBoot): void {
@@ -61,6 +62,8 @@ function main(): void {
   const engine = createScrollEngine();
   initScrollChrome(engine);
   applyCurrency();
+  // The footer year, in every layout (spec m12 §7.4).
+  applyYear();
   // The calculator's maths run in every layout (deliberate fix: the original only starts
   // them with the WebGL stage, so its static page never updates the outputs). Spec m9 §8.5.
   initCalcController();
@@ -107,6 +110,8 @@ function main(): void {
       // Then Cognexa and, over everything 3D, the binary trail.
       initCognexa(engine, s);
       initTrail(s);
+      // The outro's X slide, XERO construction and glow: 3D path only (spec m12 §8).
+      initOutro(engine);
       void loader.finish(s.ready, {
         beforeHide: (l) => s.setLoaderTexture(l.snapshot()),
         afterHide: (playedIntro) => s.onLoadingComplete(playedIntro ? 3 : 1.2),
