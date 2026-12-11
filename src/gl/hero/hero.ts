@@ -43,6 +43,7 @@ export class HeroLayer implements StageLayer {
       noise: stage.noise.texture,
       envMap: this.envMap,
       backTexture: stage.backTexture,
+      sceneTexture: stage.serviceTexture,
     });
     stage.animator.register('wordmark2D', 1);
     stage.scene.add(this.wall.mesh, this.grid.group, this.wordmark.mesh, this.glass.object);
@@ -71,6 +72,13 @@ export class HeroLayer implements StageLayer {
     const velocity = lerper.follow('lenisVel', Math.max(-30, Math.min(30, scroll.velocity)), 0.5);
     this.glass.hover(stage.pointer.x, stage.pointer.y);
     this.glass.update(dt, velocity);
+    // Vision tilt and the service dive (spec m10 §6.2–§6.3). The dive set here is applied on
+    // the next update, so the halves and screen trail the stage by a frame, as on the original.
+    const u = this.glass.uniforms;
+    u.uVisionRotate.value = stage.dive.visionRot;
+    u.uServiceRotate.value = stage.dive.serviceRot;
+    this.glass.screenUniforms.uServiceIn.value = stage.dive.listIn;
+    this.glass.setDive(stage.dive.serviceRot);
     this.wall.setWake(stage.wake.texture);
     this.wall.setWorksTitleProgress(lerper.follow('worksTitle', scroll.worksTitle, 0.3));
     this.wall.setWorksProgress(works.progress, works.page);

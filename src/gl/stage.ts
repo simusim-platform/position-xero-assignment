@@ -35,6 +35,11 @@ import { CursorWake } from './wake';
 import { WORKS_COUNT } from '../content/works';
 import { magnet } from './works/panels';
 
+/** The dive camera's zoom into the X for dive progress `g` (×8 at the end). */
+export function diveZoom(g: number): number {
+  return 1 + Math.pow(g, 1.2) * 7;
+}
+
 /** Device pixel ratio cap for the canvas and full-size buffers. */
 export const MAX_PIXEL_RATIO = 1.5;
 /** Longest frame step fed to animations (s), so a stall doesn't jump them. */
@@ -73,6 +78,27 @@ export interface WorksMotion {
   velocity: number;
   /** Wall art page: a slower-smoothed progress × (count + 1). */
   page: number;
+}
+
+/**
+ * Smoothed vision and service motion (spec m10 §6.1), derived from the scroll state in the
+ * original's lerp order. The Cognexa values belong to M11 and stay at rest for now, except
+ * `cognexaView`, which already follows the panel index past the second service.
+ */
+export interface DiveMotion {
+  /** Vision tilt of the glass (rate 0.5). */
+  visionRot: number;
+  /** Dive progress: camera zoom, split, screen and cover (rate 1). */
+  serviceRot: number;
+  /** Service list entry: panel wave and fade (rate 0.6). */
+  listIn: number;
+  /** Panel scroll position: 0.5 before the runway, 1 = first panel centred, up to 4. */
+  thumbScroll: number;
+  /** `thumbScroll` magnet-pulled toward whole values and smoothed (rate 0.5), at most 4. */
+  thumbIndex: number;
+  cognexaIn: number;
+  cognexaView: number;
+  cognexaFade: number;
 }
 
 export interface FrameContext {
@@ -148,8 +174,22 @@ export class Stage {
   missionVisible = 0;
   /** Smoothed scroll position in viewport heights, shared by both grids. */
   missionScroll = 0;
-  /** Service cross-fade (0–1), set by a layer. */
+  /** Service cross-fade (0–1), set by a layer (the dive's cover, spec m10 §6.5). */
   serviceVisible = 0;
+  readonly dive: DiveMotion = {
+    visionRot: 0,
+    serviceRot: 0,
+    listIn: 0,
+    thumbScroll: 0.5,
+    thumbIndex: 0.8,
+    cognexaIn: 0,
+    cognexaView: 0,
+    cognexaFade: 0,
+  };
+  /** Whether the service scene was drawn on the last frame (its art animates only then). */
+  serviceDrawn = false;
+  /** Frames drawn into the light and service targets (a probe for tests). */
+  readonly renderCounts = { mission: 0, service: 0 };
   /** Whether the thumbs scene is drawn this frame (set by the works panels). */
   thumbsActive = false;
   readonly works: WorksMotion = { progress: 0, index: 0, velocity: 0, page: 0 };
@@ -169,8 +209,6 @@ export class Stage {
   private blendedProjection = new Matrix4();
   private wipe = 0;
   private wipeBlur = 0;
-  /** Service dive (M10): zooms the dive camera. 0 throughout the mission. */
-  private serviceRot = 0;
   /** True during the warm-up frame: draw every scene so all shaders compile. */
   private warming = false;
   private thumbsCleared = false;
@@ -284,6 +322,11 @@ export class Stage {
     this.section = name;
     for (const layer of this.layers) layer.section?.(name);
     void this.animator.animate('kvZoom', name === 'kv' ? 1 : 0, 1);
+  }
+
+  /** The service scene as last drawn (the dive's screen shows it through the cut). */
+  get serviceTexture(): Texture {
+    return this.targets.service.texture;
   }
 
   /** The scene behind the refractive object, at BACK_SIZE². */
@@ -475,13 +518,25 @@ export class Stage {
     this.renderMain();
     // The light scene is drawn only once the wipe shows it (and on the warm-up frame, so
     // its shaders are compiled before the first real frame).
-    if (this.wipe > 0.002 || this.warming) {
+    // The vision tilt keeps it drawn even if the wipe has been scrolled away.
+    const dive = this.dive;
+    if (this.wipe > 0.002 || dive.visionRot > 0.002 || this.warming) {
       r.setRenderTarget(t.mission);
       r.render(this.missionScene, this.orthoBlend > 0.5 ? this.updateDiveCamera() : this.camera);
+      this.renderCounts.mission++;
     }
-    if (this.serviceView && this.serviceVisible > 0.002) {
+    // The service scene starts drawing well before it shows (from visionRot 0.3), so it is
+    // warm and the dive's screen has a frame to show (spec m10 §6.6).
+    this.serviceDrawn =
+      this.serviceView !== null &&
+      (this.serviceVisible > 0.002 ||
+        dive.serviceRot > 0.002 ||
+        dive.visionRot > 0.3 ||
+        this.warming);
+    if (this.serviceView && this.serviceDrawn) {
       r.setRenderTarget(t.service);
       r.render(this.serviceView.scene, this.serviceView.camera);
+      if (!this.warming) this.renderCounts.service++;
     }
     const thumbs = this.thumbsActive;
     if (thumbs || !this.thumbsCleared) {
@@ -514,8 +569,8 @@ export class Stage {
 
   /**
    * Works-outro and mission lerps (spec m8 §3): ortho blend (rate 1), pointer follow
-   * (1 − rate 0.5), wipe target (1.5), service dive (1) and the shared page scroll (0.5).
-   * Like every lerp they lag the scroll by one frame.
+   * (1 − rate 0.5), wipe target (1.5) and the shared page scroll (0.5); then the vision and
+   * service lerps (spec m10 §6.1). Like every lerp they lag the scroll by one frame.
    */
   private updateSceneBlend(): void {
     const s = this.scroll;
@@ -523,8 +578,19 @@ export class Stage {
     this.orthoBlend = l.follow('worksOutro', s.worksOutro, 1);
     this.pointerFollow = 1 - l.follow('camWorksOutro', s.worksOutro, 0.5);
     this.missionVisible = l.follow('missionVis', s.missionIn, 1.5);
-    this.serviceRot = l.follow('serviceRot', s.serviceIn, 1);
     this.missionScroll = l.follow('missionScroll', s.page, 0.5);
+
+    const d = this.dive;
+    d.visionRot = l.follow('visionRot', s.vision, 0.5);
+    d.serviceRot = l.follow('serviceRot', s.serviceIn, 1);
+    d.listIn = l.follow('serviceListIn', s.serviceIn, 0.6);
+    d.thumbScroll = (l.follow('thumbScroll', s.serviceProgress, 1) * 7 + 1) / 2;
+    d.thumbIndex = Math.min(4, l.follow('thumbIndex', magnet(d.thumbScroll), 0.5));
+    // M11 drives these; until then Cognexa stays out and only the view lerp runs.
+    d.cognexaIn = 0;
+    d.cognexaFade = 0;
+    const view = Math.min(1, Math.max(0, Math.min(3, d.thumbIndex) - 2.5));
+    d.cognexaView = l.follow('cognexaView', view, 0.7) + 0.5 * d.cognexaIn;
   }
 
   /** The ortho camera, zoomed and lowered by the service dive. */
@@ -540,8 +606,8 @@ export class Stage {
     dive.far = ortho.far;
     dive.position.copy(ortho.position);
     dive.quaternion.copy(ortho.quaternion);
-    dive.zoom = 1 + Math.pow(this.serviceRot, 1.2) * 7;
-    dive.position.y = -0.15 * this.serviceRot;
+    dive.zoom = diveZoom(this.dive.serviceRot);
+    dive.position.y = -0.15 * this.dive.serviceRot;
     dive.updateProjectionMatrix();
     return dive;
   }
