@@ -28,6 +28,11 @@ export function calcInProgress(runways: RunwayRegistry, y: number, vh: number): 
   return clamp01((y - (runways.span('calc').start - vh)) / vh);
 }
 
+/** Vision in: runway top at the viewport bottom → at the viewport top (M9 calc exit, M10). */
+export function visionProgress(runways: RunwayRegistry, y: number, vh: number): number {
+  return clamp01((y - (runways.span('vision').start - vh)) / vh);
+}
+
 /**
  * The reveal "magnet": below one half the shown progress trails at 70 %, from one half on it
  * jumps ahead (0.5 → 0.65), so the copy lands in two beats.

@@ -17,6 +17,39 @@
         }
       } catch (e) {}
     </script>
+    <script>
+      // Page currency for the package prices, before first paint (src/ui/currency.ts writes
+      // the texts; keep these rules in step with detectCurrency there). Spec m9 §6.1.
+      (function () {
+        var c = null;
+        try {
+          c = localStorage.getItem('px-currency');
+        } catch (e) {}
+        if (c !== 'usd' && c !== 'zar') {
+          if (
+            /bot|crawl|spider|slurp|mediapartners|inspectiontool|googleother|bingpreview/i.test(
+              navigator.userAgent,
+            )
+          ) {
+            c = 'zar';
+          } else {
+            var z = '';
+            try {
+              z = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+            } catch (e) {}
+            if (/^(Etc\/|UTC$|GMT$|UCT$|Universal$|Zulu$)/.test(z)) z = '';
+            c = z
+              ? /^Africa\/(Johannesburg|Maseru|Mbabane|Windhoek)$/.test(z)
+                ? 'zar'
+                : 'usd'
+              : /-ZA$/i.test(navigator.language || '')
+                ? 'zar'
+                : 'usd';
+          }
+        }
+        document.documentElement.classList.add('px-cur', 'px-' + c);
+      })();
+    </script>
   </head>
   <body data-section="kv" data-gl-ready="false">
     <a class="skip-link" href="#main">Skip to content</a>
@@ -391,6 +424,102 @@
         </p>
         <p class="mv__en">
           Position zero is the answer above the answers. That’s where we put service businesses.
+        </p>
+      </div>
+    </div>
+    <!-- Revenue calculator ("FREE TOOL"), faded over the light scene (src/ui/calc.ts). -->
+    <div class="calc" data-visible="false">
+      <div class="calc__inner">
+        <p class="calc__kicker">FREE TOOL</p>
+        <h2 class="calc__title">How much revenue are missed leads costing you?</h2>
+        <p class="calc__text">
+          Set your own three numbers to see what a month of qualified leads would be worth to your
+          business.
+        </p>
+
+        <div class="calc__fields">
+          <div class="calc-field">
+            <label class="calc-field__label" for="calc-worth"
+              >What’s a new customer worth to you?</label
+            >
+            <output class="calc-field__value" id="calc-worth-out" for="calc-worth">R2,500</output>
+            <input
+              class="calc-field__range"
+              type="range"
+              id="calc-worth"
+              min="250"
+              max="20000"
+              step="250"
+              value="2500"
+              aria-describedby="calc-worth-out"
+            />
+            <div class="calc-field__ends"><span>R250</span><span>R20,000+</span></div>
+          </div>
+
+          <div class="calc-field">
+            <label class="calc-field__label" for="calc-leads"
+              >How many qualified leads a month?</label
+            >
+            <output class="calc-field__value" id="calc-leads-out" for="calc-leads">30</output>
+            <input
+              class="calc-field__range"
+              type="range"
+              id="calc-leads"
+              min="5"
+              max="100"
+              step="1"
+              value="30"
+              aria-describedby="calc-leads-out"
+            />
+            <div class="calc-field__ends"><span>5</span><span>100</span></div>
+          </div>
+
+          <div class="calc-field">
+            <label class="calc-field__label" for="calc-close"
+              >What share of those do you close?</label
+            >
+            <output class="calc-field__value" id="calc-close-out" for="calc-close">15%</output>
+            <input
+              class="calc-field__range"
+              type="range"
+              id="calc-close"
+              min="1"
+              max="50"
+              step="1"
+              value="15"
+              aria-describedby="calc-close-out"
+            />
+            <div class="calc-field__ends"><span>1%</span><span>50%</span></div>
+          </div>
+        </div>
+
+        <div class="calc__result">
+          <p class="calc__total">
+            <span class="calc__total-num" id="calc-annual">R135,000</span
+            ><span class="calc__total-unit">/year</span>
+          </p>
+          <p class="calc__result-label">in revenue at the numbers you entered</p>
+          <p class="calc__result-sub">
+            <b id="calc-monthly">R11,250</b>/mo · <b id="calc-customers">4.5</b> new customers/mo
+          </p>
+        </div>
+
+        <p class="calc__note">
+          This is arithmetic on the three numbers you set above (customer value × leads × close
+          rate), not a projection of what we would deliver. If you don’t know your close rate yet,
+          that’s the first thing worth measuring. See
+          <a
+            class="calc__note-link"
+            href="https://www.positionxero.com/blog/conversion-tracking-for-lead-generation"
+            >how to count your enquiries</a
+          >
+          for realistic starting inputs.
+        </p>
+
+        <p class="calc__cta">
+          <a class="calc__cta-link" href="https://www.positionxero.com/contact"
+            >Talk through your numbers →</a
+          >
         </p>
       </div>
     </div>
