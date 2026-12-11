@@ -107,12 +107,15 @@ test.describe('failed or missing 3D start', () => {
   });
 
   test('a 3D chunk that never arrives falls back to the static layout', async ({ page }) => {
-    test.setTimeout(30_000);
+    test.setTimeout(45_000);
     // Hold the chunk (and its head preload) forever.
     await page.route(/\/assets\/experience-[^/]+\.js$/, () => {});
     await page.goto('/experience?debug&no-scenes');
     await expect(page.locator('#loading')).not.toHaveAttribute('data-done', 'true');
-    // The loader's 6 s safety timeout, counted from boot rather than from the chunk.
+    // Still waiting at 15 s: a slow 3D download gets time before the page gives up on it.
+    await page.waitForTimeout(15_000);
+    await expect(page.locator('body')).not.toHaveClass(/no-3d/);
+    // The 20 s chunk timeout, counted from boot.
     await expect(page.locator('body')).toHaveClass(/no-3d/, { timeout: 9_000 });
     await expect(page.locator('#loading')).toHaveAttribute('data-done', 'true');
     await expect(page.locator('body')).toHaveAttribute('data-gl-ready', 'true');

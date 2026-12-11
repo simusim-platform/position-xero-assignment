@@ -20,7 +20,7 @@ import './styles/footer.css';
 import { initSideMenu } from './ui/side-menu';
 import { createScrollEngine, type ScrollEngine } from './scroll/engine';
 import { initScrollChrome } from './scroll/chrome';
-import { bootLoader, SAFETY_TIMEOUT, type LoaderBoot } from './loader/boot';
+import { bootLoader, type LoaderBoot } from './loader/boot';
 import type { Stage } from './gl/stage';
 import { initCalcController } from './ui/calc';
 import { applyCurrency } from './ui/currency';
@@ -101,12 +101,14 @@ function main(): void {
     booted(stage);
     resolveReady(stage?.ready);
   };
-  // If the chunk has not arrived and started within the loader's own safety time, give up on
-  // it: the page must not stay covered. A chunk that turns up later is ignored.
+  // If the chunk has not arrived and started within CHUNK_TIMEOUT, give up on it: the page must
+  // not stay covered. This is longer than the loader's own safety time because it includes the
+  // 3D download, which can take a while on a slow connection. A chunk that turns up later is
+  // ignored.
   safety = window.setTimeout(() => {
     console.error('[main] 3D chunk did not start in time; showing the static layout');
     settle(null);
-  }, SAFETY_TIMEOUT);
+  }, CHUNK_TIMEOUT);
   scope.add(() => window.clearTimeout(safety));
   void import('./gl/experience')
     .then(({ startExperience }) =>
@@ -118,6 +120,9 @@ function main(): void {
     })
     .then(settle);
 }
+
+/** How long the 3D chunk may take to download and start before the static layout is used. */
+const CHUNK_TIMEOUT = 20_000;
 
 main();
 
