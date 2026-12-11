@@ -10,7 +10,7 @@ import { FADE_OUT, Loader } from './loader';
 
 const SEEN_KEY = 'px-intro-seen';
 /** Never keep the page covered longer than this, whatever fails (ms). */
-const SAFETY_TIMEOUT = 6000;
+export const SAFETY_TIMEOUT = 6000;
 
 /** Resolves when `p` settles or after `ms`, whichever comes first; never rejects. */
 const settleWithin = (p: Promise<unknown>, ms: number): Promise<void> =>
@@ -39,6 +39,11 @@ export interface LoaderBoot {
   finish(ready: Promise<unknown>, hooks?: FinishHooks): Promise<void>;
   /** Remove the loading screen at once (no WebGL: the page shows its fallback). */
   abort(): void;
+  /**
+   * Teardown: stop drawing, cancel the pending reveal and drop the hooks of a pending
+   * `finish`. The loading screen is left as it is.
+   */
+  dispose(): void;
 }
 
 /** Start the loader as early as possible; tell it when the page is ready with `finish`. */
@@ -47,8 +52,11 @@ export function bootLoader(): LoaderBoot {
   const canvas = document.getElementById('loading-canvas');
   const text = document.getElementById('loading-text');
   const body = document.body;
-  const reveal = () =>
-    window.setTimeout(() => body.setAttribute('data-gl-ready', 'true'), FADE_OUT);
+  let disposed = false;
+  let revealTimer = 0;
+  const reveal = () => {
+    revealTimer = window.setTimeout(() => body.setAttribute('data-gl-ready', 'true'), FADE_OUT);
+  };
   const liftNow = () => {
     el?.setAttribute('data-done', 'true');
     body.setAttribute('data-gl-ready', 'true');
@@ -61,10 +69,15 @@ export function bootLoader(): LoaderBoot {
     loader,
     finish: (ready, hooks) =>
       settleWithin(ready, SAFETY_TIMEOUT).then(() => {
+        if (disposed) return;
         liftNow();
         hooks?.afterHide?.(false);
       }),
     abort: liftNow,
+    dispose: () => {
+      disposed = true;
+      loader?.stop();
+    },
   });
 
   if (reduced || seen || !el || !(canvas instanceof HTMLCanvasElement) || !text) return quick();
@@ -92,18 +105,23 @@ export function bootLoader(): LoaderBoot {
       settleWithin(
         Promise.all([loader.finished, settleWithin(ready, SAFETY_TIMEOUT)]),
         SAFETY_TIMEOUT,
-      )
-        .then(() => {
-          hooks?.beforeHide?.(loader);
-          return loader.hide();
-        })
-        .then(() => {
+      ).then(() => {
+        if (disposed) return;
+        hooks?.beforeHide?.(loader);
+        return loader.hide().then(() => {
+          if (disposed) return;
           hooks?.afterHide?.(true);
           reveal();
-        }),
+        });
+      }),
     abort: () => {
       void loader.hide();
       liftNow();
+    },
+    dispose: () => {
+      disposed = true;
+      window.clearTimeout(revealTimer);
+      loader.stop();
     },
   };
 }

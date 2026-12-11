@@ -82,7 +82,9 @@ export function createScrollEngine(): ScrollEngine {
     window.addEventListener('scroll', onNativeScroll, { passive: true });
   }
 
+  let destroyed = false;
   const refresh = () => {
+    if (destroyed) return;
     runways.measure();
     ScrollTrigger.refresh();
     frame.y = window.scrollY;
@@ -108,6 +110,9 @@ export function createScrollEngine(): ScrollEngine {
     },
     refresh,
     destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      window.clearTimeout(resizeTimer);
       window.removeEventListener('resize', onResize);
       window.removeEventListener('scroll', onNativeScroll);
       if (tick) gsap.ticker.remove(tick);

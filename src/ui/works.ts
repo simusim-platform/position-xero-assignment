@@ -6,6 +6,7 @@
  */
 import { gsap } from 'gsap';
 import type { ScrollEngine } from '../scroll/engine';
+import type { Teardown } from '../util/teardown';
 import type { RunwayRegistry } from '../scroll/registry';
 import { readState } from '../scroll/chrome';
 import { WORKS_COUNT } from '../content/works';
@@ -135,13 +136,13 @@ export class WorksLayer {
 /** Sections in which the gallery text shows (it stays up through the works outro). */
 const VISIBLE_IN = new Set(['works', 'works_outro']);
 
-export function initWorks(engine: ScrollEngine): WorksLayer | null {
+export function initWorks(engine: ScrollEngine, scope: Teardown): WorksLayer | null {
   const el = document.querySelector<HTMLElement>('.works-layer');
   if (!el) return null;
   const layer = new WorksLayer(el);
   let section = '';
   let inside = -1;
-  engine.subscribe((frame, runways) => {
+  scope.subscribe(engine, (frame, runways) => {
     const vh = window.innerHeight;
     const next = readState(frame.y, vh, runways).section;
     if (next !== section) {

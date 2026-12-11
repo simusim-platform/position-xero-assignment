@@ -5,13 +5,11 @@
  * springs back to face the camera. Spec m5 §6.
  *
  * The service dive (spec m10 §6.3–§6.4) parts the halves along the cut and grows a "screen"
- * of light between them: a quad standing in the cut that stretches, turns to face the camera
- * and fills the view with shimmer, then dissolves into the service scene.
+ * of light between them (./dive-screen.ts).
  */
 import {
   BufferAttribute,
   BufferGeometry,
-  DoubleSide,
   ExtrudeGeometry,
   Float32BufferAttribute,
   Group,
@@ -31,37 +29,8 @@ import {
 } from 'three';
 import { GLSL_CONSTANTS } from '../shaders/common';
 import { xOutline } from '../textures/lettering';
-
-/** Mark size in its own units (the outer object scales it ×4, the inner ×3). */
-const W = 0.4333;
-const H = 0.3764;
-const D = 0.106;
-const BEVEL = 0.019 * W;
-
-const GLASS_VERTEX = /* glsl */ `
-uniform float uVisionRotate;
-uniform float uServiceRotate;
-varying vec2 vUv;
-varying vec3 vNormal;
-varying vec3 vViewPos;
-
-vec2 turn(vec2 v, float a) {
-  float c = cos(a);
-  float s = sin(a);
-  return v * mat2(c, s, -s, c);
-}
-
-void main() {
-  vec3 pos = position;
-  pos.xz = turn(pos.xz, (uVisionRotate * 0.12 + uServiceRotate * 0.1) * 1.5707963);
-  pos.yz = turn(pos.yz, -0.08 * uVisionRotate - 0.05 * uServiceRotate);
-  vec4 mv = modelViewMatrix * vec4(pos, 1.0);
-  gl_Position = projectionMatrix * mv;
-  vUv = uv;
-  vNormal = normalMatrix * normal;
-  vViewPos = -mv.xyz;
-}
-`;
+import { BEVEL, D, GLASS_VERTEX, H, W } from './glass-shape';
+import { DiveScreen } from './dive-screen';
 
 const GLASS_FRAGMENT = /* glsl */ `
 ${GLSL_CONSTANTS}
@@ -137,98 +106,10 @@ void main() {
 }
 `;
 
-/**
- * The light in the cut (spec m10 §6.4): bright two-step noise ("shimmer") that, once the
- * screen covers the view (`uCover` > 0), dissolves in noisy blotches into a lens-warped,
- * RGB-split copy of the service scene, which relaxes to the plain frame as the cover ends.
- */
-const SCREEN_FRAGMENT = /* glsl */ `
-uniform sampler2D uSceneTex;
-uniform sampler2D uNoiseTex;
-uniform vec2 uScreenResolution;
-uniform float uSplit;
-uniform float uCover;
-uniform float uScreenNoiseScale;
-varying vec2 vUv;
-
-float hash21(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-vec2 lens(vec2 r, float a) { return r * (1.0 - a * dot(r, r)); }
-
-void main() {
-  vec2 geoUv = vUv;
-  vec2 fullUv = gl_FragCoord.xy / uScreenResolution;
-  vec2 uv = mix(geoUv, fullUv, pow(uCover, 0.2));
-  vec4 h1 = texture2D(uNoiseTex, geoUv * uScreenNoiseScale);
-  vec4 h2 = texture2D(
-    uNoiseTex,
-    geoUv * 0.3 * uScreenNoiseScale + h1.xy * (2.3 + hash21(fullUv) * 0.2)
-  );
-  vec3 shimmer = pow(h2.rgb, vec3(0.8)) * (1.25 + uSplit * 1.1) + 0.08;
-  vec3 col = shimmer;
-  if (uCover > 0.001) {
-    float inv = 1.0 - uCover;
-    vec3 scene = vec3(0.0);
-    for (int i = 0; i < 5; i++) {
-      float fi = float(i) / 5.0;
-      vec2 wuv = uv + (h2.xy - 0.5) * inv - 0.5;
-      float power = inv * 5.0 + fi * 0.2 * inv;
-      scene.r += texture2D(uSceneTex, lens(wuv, 1.00 * power) + 0.5).r;
-      scene.g += texture2D(uSceneTex, lens(wuv, 1.05 * power) + 0.5).g;
-      scene.b += texture2D(uSceneTex, lens(wuv, 1.10 * power) + 0.5).b;
-    }
-    scene /= 5.0;
-    scene *= 1.0 + 3.0 * inv;
-    scene *= mix(0.5 + shimmer, vec3(1.0), uCover);
-    float w = smoothstep(0.0, smoothstep(0.0, 1.0, h2.b), -h2.g + 2.0 * uCover);
-    col = mix(shimmer, scene, w);
-  }
-  gl_FragColor = vec4(col, smoothstep(0.05, 0.35, uSplit));
-}
-`;
-
 /** How far each half moves along the split, in mark units, for dive `d` (0–1). */
 export function diveSplit(d: number): number {
   const s = MathUtils.smoothstep;
   return s(d, 0, 0.45) * 0.085 + Math.pow(s(d, 0.4, 1), 1.5) * 1.15;
-}
-
-/** Screen-plane scale for dive `d`: x/y and z (the depth the plane stretches along). */
-export function diveScreenScale(d: number): { xy: number; z: number } {
-  const c = MathUtils.smoothstep(d, 0.35, 1);
-  return { xy: 3 * (1 + 1.5 * c), z: 3 * (1 + 40 * c) };
-}
-
-/** How far the screen has turned to face the camera (0 edge-on → 1 face-on). */
-export function diveUnfold(d: number): number {
-  return MathUtils.smoothstep(d, 0.45, 0.85);
-}
-
-/** Half the screen's z depth before scaling, in mark units (D/2 · 1.35). */
-const SCREEN_HALF_DEPTH = (D / 2) * 1.35;
-
-/**
- * The screen quad: along the cut diagonal (15 % past both corners), standing in z, with u
- * across z and v along the diagonal, facing along the split direction.
- */
-export function screenGeometry(): BufferGeometry {
-  const hw = (W / 2) * 1.15;
-  const hh = (H / 2) * 1.15;
-  const zh = SCREEN_HALF_DEPTH;
-  const len = Math.hypot(H / 2, W / 2);
-  const nx = H / 2 / len;
-  const ny = W / 2 / len;
-  const geometry = new BufferGeometry();
-  geometry.setAttribute(
-    'position',
-    new Float32BufferAttribute([hw, -hh, -zh, hw, -hh, zh, -hw, hh, -zh, -hw, hh, zh], 3),
-  );
-  geometry.setAttribute('uv', new Float32BufferAttribute([0, 0, 1, 0, 0, 1, 1, 1], 2));
-  geometry.setAttribute(
-    'normal',
-    new Float32BufferAttribute([nx, ny, 0, nx, ny, 0, nx, ny, 0, nx, ny, 0], 3),
-  );
-  geometry.setIndex([0, 1, 2, 2, 1, 3]);
-  return geometry;
 }
 
 /** Motion per section: spin, spring back, scroll spin and pointer response. */
@@ -350,20 +231,12 @@ export class GlassX {
   /** The outline's two halves (each scale 3, like the glass halves' parent). */
   readonly outlineHalves: [Group, Group] = [new Group(), new Group()];
   /** The light in the cut (spec m10 §6.4), in the outline group so in the light scene. */
-  readonly screen: Mesh<BufferGeometry, ShaderMaterial>;
-  /** The screen's own uniforms; the glass ones (tilt) are shared into its material too. */
-  readonly screenUniforms;
-  /** Screen half width across the cut in world units once unfolded (for the cover). */
-  planeHalfWidthWorld = 0;
-  /** How far the screen has turned to face the camera, 0–1. */
-  planeUnfold = 0;
+  readonly diveScreen: DiveScreen;
   private outlineMaterials: { mask: ShaderMaterial; lines: LineBasicMaterial };
   private outlineGeometries: BufferGeometry[];
   /** Dive value from the last setDive (applied on the next update, as on the original). */
   private dive = 0;
   private split = 0;
-  private unfoldAxis = new Vector3();
-  private unfoldQ = new Quaternion();
 
   private section = 'kv';
   private worksRotate = 0;
@@ -440,33 +313,28 @@ export class GlassX {
       this.outlineGroup.add(half);
     });
 
-    this.screenUniforms = {
-      uSceneTex: { value: options.sceneTexture ?? options.backTexture },
-      uScreenResolution: { value: new Vector2(1, 1) },
-      uServiceIn: { value: 0 },
-      uSplit: { value: 0 },
-      uCover: { value: 0 },
-      uScreenNoiseScale: { value: 1 },
-    };
-    this.screen = new Mesh(
-      screenGeometry(),
-      new ShaderMaterial({
-        vertexShader: GLASS_VERTEX,
-        fragmentShader: SCREEN_FRAGMENT,
-        // Same uniform objects as the glass, so the tilt stays in step.
-        uniforms: { ...this.uniforms, ...this.screenUniforms },
-        transparent: true,
-        side: DoubleSide,
-        depthWrite: false,
-        depthTest: false,
-      }),
+    this.diveScreen = new DiveScreen(
+      this.uniforms,
+      options.sceneTexture ?? options.backTexture,
+      this.splitDirection,
     );
-    this.screen.renderOrder = 12;
-    this.screen.frustumCulled = false;
-    this.outlineGroup.add(this.screen);
-    // Along the cut: perpendicular to the split direction, in the mark's plane.
-    this.unfoldAxis.set(this.splitDirection.y, -this.splitDirection.x, 0).normalize();
+    this.outlineGroup.add(this.diveScreen.mesh);
     this.syncOutline();
+  }
+
+  /** The screen's own uniforms; the glass ones (tilt) are shared into its material too. */
+  get screenUniforms(): DiveScreen['uniforms'] {
+    return this.diveScreen.uniforms;
+  }
+
+  /** Screen half width across the cut in world units once unfolded (for the cover). */
+  get planeHalfWidthWorld(): number {
+    return this.diveScreen.halfWidthWorld;
+  }
+
+  /** How far the screen has turned to face the camera, 0–1. */
+  get planeUnfold(): number {
+    return this.diveScreen.unfold;
   }
 
   /** How far each half has moved apart along `splitDirection`, in mark units. */
@@ -486,7 +354,7 @@ export class GlassX {
 
   resize(pixelWidth: number, pixelHeight: number): void {
     this.uniforms.uBackRes.value.set(pixelWidth, pixelHeight);
-    this.screenUniforms.uScreenResolution.value.set(pixelWidth, pixelHeight);
+    this.diveScreen.resize(pixelWidth, pixelHeight);
   }
 
   /** Pointer in NDC each frame: quick moves near the centre flick the mark. */
@@ -527,7 +395,6 @@ export class GlassX {
     const dive = this.dive;
     const d = this.splitDirection;
     this.split = diveSplit(dive);
-    this.screenUniforms.uSplit.value = MathUtils.smoothstep(dive, 0, 0.45);
 
     // The glass halves part inside the ×3 mesh.
     const [glassUpper, glassLower] = this.halves;
@@ -544,12 +411,7 @@ export class GlassX {
     lower.position.set(-d.x * k, -d.y * k, 0);
 
     // The screen stretches in depth, then turns about the cut to face the camera.
-    const scale = diveScreenScale(dive);
-    this.screen.scale.set(scale.xy, scale.xy, scale.z);
-    this.planeUnfold = diveUnfold(dive);
-    this.unfoldQ.setFromAxisAngle(this.unfoldAxis, (this.planeUnfold * Math.PI) / 2);
-    this.screen.quaternion.copy(this.mesh.quaternion).multiply(this.unfoldQ);
-    this.planeHalfWidthWorld = SCREEN_HALF_DEPTH * scale.z * this.object.scale.x;
+    this.diveScreen.sync(dive, this.mesh.quaternion, this.object.scale.x);
   }
 
   private config(): MotionConfig {
@@ -560,8 +422,7 @@ export class GlassX {
     for (const half of this.halves) half.geometry.dispose();
     this.material.dispose();
     for (const geometry of this.outlineGeometries) geometry.dispose();
-    this.screen.geometry.dispose();
-    this.screen.material.dispose();
+    this.diveScreen.dispose();
     this.outlineMaterials.mask.dispose();
     this.outlineMaterials.lines.dispose();
   }

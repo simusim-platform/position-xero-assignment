@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
  * These tests time the loader, camera and scroll, not the scenes. Software-rendered WebGL here
  * runs the full hero at a few frames a second, so they load the page without scene layers.
  */
-const SCENELESS = '/experience?no-scenes';
+const SCENELESS = '/experience?debug&no-scenes';
 
 // Runway tops and heights measured on the original at 1440×900 (docs/spec/m2-scroll.md).
 const RUNWAYS_1440: Array<[string, number, number]> = [
@@ -196,6 +196,94 @@ test.describe('scroll engine edge cases', () => {
       .evaluate((el) => (el as HTMLElement).offsetHeight);
     expect(calc).toBe(0);
   });
+
+  /*
+   * The static layout keeps every block in the flow and collapses the runways, so the chrome
+   * reads `kv` until the ledger enters and `footer` after it; the header hides only from there,
+   * on the way down. M12 seemed to pass through works_intro, mission_in and service_in: those
+   * came from runways measured before their collapse had applied (a 0.01 ms transition), which
+   * also put the ledger a screen too late. A resize re-measured them and the sequence became
+   * this one. The registry must match the DOM from the start and after a resize.
+   */
+  for (const [width, height] of [
+    [1440, 900],
+    [375, 812],
+  ] as const) {
+    test(`reduced motion: section sequence and header at ${width}×${height}`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.setViewportSize({ width, height });
+      await page.goto('/experience?debug');
+      await expect(page.locator('body')).toHaveClass(/no-3d/);
+      await page.evaluate(() => window.__px?.ready);
+
+      const geometry = () =>
+        page.evaluate(() => {
+          const top = (sel: string) => {
+            const el = document.querySelector(sel);
+            return el ? Math.round(el.getBoundingClientRect().top + window.scrollY) : -1;
+          };
+          return {
+            measured: Math.round(window.__px?.engine.runways.ledgerStart ?? -1),
+            ledger: top('.ledger'),
+            blocks: [
+              '.stakes-layer',
+              '.works-layer',
+              '.mv--mission',
+              '.calc',
+              '.mv--vision',
+              '.service-layer',
+              '.cognexa',
+            ].map(top),
+          };
+        });
+      const g = await geometry();
+      expect(g.measured).toBe(g.ledger);
+
+      // Walk the page in 100 px steps and record every change of section and header state.
+      const walk = () =>
+        page.evaluate(async (vh) => {
+          const frame = () => new Promise((r) => requestAnimationFrame(() => r(null)));
+          const changes: Array<[number, string, string]> = [];
+          const end = document.documentElement.scrollHeight - vh;
+          for (let y = 0; y <= end; y += 100) {
+            window.scrollTo(0, y);
+            await frame();
+            await frame();
+            const { section = '', headerHidden = '' } = document.body.dataset;
+            const last = changes[changes.length - 1];
+            if (!last || last[1] !== section || last[2] !== headerHidden) {
+              changes.push([y, section, headerHidden]);
+            }
+          }
+          return changes;
+        }, height);
+      const firstFooter = Math.floor((g.ledger - height + 2) / 100 + 1) * 100;
+      const expected = [
+        [0, 'kv', 'false'],
+        [firstFooter, 'footer', 'true'],
+      ];
+      expect(await walk()).toEqual(expected);
+
+      // Every static block comes before the ledger, so it scrolls past as kv, header in place.
+      for (const y of g.blocks) expect(y, 'static block before the ledger').toBeLessThan(g.ledger);
+      // Down into the ledger hides the header; back up brings it back.
+      await page.evaluate((y) => window.scrollTo(0, y), firstFooter + 100);
+      await page.evaluate((y) => window.scrollTo(0, y), firstFooter + 500);
+      await expect(page.locator('body')).toHaveAttribute('data-header-hidden', 'true');
+      await page.evaluate((y) => window.scrollTo(0, y), firstFooter + 300);
+      await expect(page.locator('body')).toHaveAttribute('data-header-hidden', 'false');
+      await page.evaluate((y) => window.scrollTo(0, y), firstFooter - 200);
+      await expect(page.locator('body')).toHaveAttribute('data-section', 'kv');
+      await expect(page.locator('body')).toHaveAttribute('data-header-hidden', 'false');
+      await expect(page.locator('.header')).toBeInViewport();
+
+      // Measuring again (as a resize or font load does) changes nothing.
+      await page.evaluate(() => window.__px?.engine.refresh());
+      expect(await geometry()).toEqual(g);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      expect(await walk()).toEqual(expected);
+    });
+  }
 
   test('the skip link moves focus to the main content', async ({ page }) => {
     await page.goto(SCENELESS);

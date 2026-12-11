@@ -61,10 +61,14 @@ html.intro-seen .loading__text {
   display: inline-block;
 }
 
-/* Header and rail wait for the loader to finish. */
+/*
+ * Header and rail wait for the loader to finish. Hidden from focus too until then (visibility
+ * flips back at once when they fade in, so the fade itself is unchanged).
+ */
 html.js body[data-gl-ready='false'] .header,
 html.js body[data-gl-ready='false'] .rail {
   opacity: 0 !important;
+  visibility: hidden;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -205,6 +205,9 @@ html:not(.js) .cognexa {
   opacity: 1;
   pointer-events: auto;
   overflow: visible;
+  /* The phone backdrop band (.cognexa__main::before) reaches 12vw past each side; keep it
+     inside the page width without clipping it vertically. */
+  overflow-x: clip;
   padding: 9vh 5vw;
   background: rgb(13, 15, 18);
 }

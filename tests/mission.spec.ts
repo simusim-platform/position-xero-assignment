@@ -18,7 +18,7 @@ import type { RunwayName, RunwayRegistry } from '../src/scroll/registry';
  * HTML and timing checks load the page without scene layers (`?no-scenes`); the scene test
  * runs the full stage, which is software-rendered here at a few frames a second.
  */
-const SCENELESS = '/experience?no-scenes';
+const SCENELESS = '/experience?debug&no-scenes';
 
 interface Geometry {
   vh: number;
@@ -218,7 +218,7 @@ async function checkEvents(browser: Browser, phone: boolean): Promise<void> {
   );
   const page = await context.newPage();
   await page.goto(SCENELESS);
-  await page.evaluate(() => window.__px?.stage?.ready);
+  await page.evaluate(() => window.__px?.ready);
   await page.evaluate(() => document.fonts.ready);
   const g = phone ? PHONE : DESKTOP;
   const got = await tops(page);
@@ -268,7 +268,7 @@ test.describe('mission scroll map', () => {
     const context = await browser.newContext({ viewport: { width: 1024, height: 768 } });
     const page = await context.newPage();
     await page.goto(SCENELESS);
-    await page.evaluate(() => window.__px?.stage?.ready);
+    await page.evaluate(() => window.__px?.ready);
     // [released at, rests on] (spec §14.4).
     const cases: Array<[number, number]> = [
       [8060, 8087.2],
@@ -325,7 +325,7 @@ test.describe('mission copy', () => {
     test.skip(info.project.name !== 'desktop', 'controller maths are size independent');
     test.setTimeout(90_000);
     await page.goto(SCENELESS);
-    await page.evaluate(() => window.__px?.stage?.ready);
+    await page.evaluate(() => window.__px?.ready);
     const t = await tops(page);
 
     // Before the light scene: nothing written but the start state.
@@ -437,7 +437,7 @@ async function measure(browser: Browser, phone: boolean) {
   );
   const page = await context.newPage();
   await page.goto(SCENELESS);
-  await page.evaluate(() => window.__px?.stage?.ready);
+  await page.evaluate(() => window.__px?.ready);
   await page.evaluate(() => document.fonts.ready);
   const t = await tops(page);
   await holdAt(page, t.ms);
@@ -539,7 +539,7 @@ test.describe('light theme', () => {
     const context = await browser.newContext({ viewport: { width: 1024, height: 768 } });
     const page = await context.newPage();
     await page.goto(SCENELESS);
-    await page.evaluate(() => window.__px?.stage?.ready);
+    await page.evaluate(() => window.__px?.ready);
     const t = await tops(page);
     const body = page.locator('body');
     const polygon = page.locator('.header__logo polygon');
@@ -607,7 +607,7 @@ test.describe('light theme', () => {
     });
     const page = await context.newPage();
     await page.goto(SCENELESS);
-    await page.evaluate(() => window.__px?.stage?.ready);
+    await page.evaluate(() => window.__px?.ready);
     const t = await tops(page);
     const bar = page.locator('.hamburger span').first();
     await expect(bar).toHaveCSS('background-color', 'rgb(242, 245, 247)');
@@ -735,8 +735,8 @@ test.describe('mission scene', () => {
     page.on('console', (m) => {
       if (m.type() === 'error') errors.push(m.text());
     });
-    await page.goto('/experience');
-    await page.evaluate(() => window.__px?.stage?.ready);
+    await page.goto('/experience?debug');
+    await page.evaluate(() => window.__px?.ready);
     const t = await tops(page);
     const slow = { timeout: 150_000 };
     const start = await probeScene(page);
@@ -841,7 +841,7 @@ test.describe('mission without the 3D stage', () => {
     page.on('console', (m) => {
       if (m.type() === 'error') errors.push(m.text());
     });
-    await page.goto('/experience');
+    await page.goto('/experience?debug');
     await expect(page.locator('body')).toHaveClass(/no-3d/);
     const mv = page.locator('.mv--mission');
     await expect(mv).toHaveCSS('position', 'relative');

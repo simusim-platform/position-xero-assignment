@@ -26,7 +26,7 @@ import {
  * docs/spec/m12-outro-footer.md. Layout and trigger checks load the page without scene layers
  * (`?no-scenes`); the outro runs on the 3D path all the same.
  */
-const SCENELESS = '/experience?no-scenes';
+const SCENELESS = '/experience?debug&no-scenes';
 
 const DESKTOP: BrowserContextOptions = { viewport: { width: 1024, height: 768 } };
 const PHONE: BrowserContextOptions = {
@@ -48,7 +48,7 @@ async function open(browser: Browser, options: BrowserContextOptions, url = SCEN
     if (m.type() === 'error' && !networkNoise(m.text())) errors.push(m.text());
   });
   await page.goto(url);
-  await page.evaluate(() => window.__px?.stage?.ready);
+  await page.evaluate(() => window.__px?.ready);
   await page.evaluate(() => document.fonts.ready);
   return { context, page, errors };
 }
@@ -772,7 +772,7 @@ test.describe('footer', () => {
     const context = await browser.newContext({ reducedMotion: 'reduce' });
     const page = await context.newPage();
     await page.clock.setFixedTime(new Date('2027-03-01T10:00:00Z'));
-    await page.goto('/experience');
+    await page.goto('/experience?debug');
     await expect(page.locator('.footer [data-year]')).toHaveText('2027');
     await expect(page.locator('.footer__copyright')).toContainText('© 2027 POSITION XERO');
     await context.close();
@@ -780,7 +780,7 @@ test.describe('footer', () => {
     // Without JS the served year stays.
     const noJs = await browser.newContext({ javaScriptEnabled: false });
     const plain = await noJs.newPage();
-    await plain.goto('/experience');
+    await plain.goto('/experience?debug');
     await expect(plain.locator('.footer [data-year]')).toHaveText('2026');
     await noJs.close();
   });
