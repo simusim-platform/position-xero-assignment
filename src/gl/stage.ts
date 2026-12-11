@@ -530,7 +530,16 @@ export class Stage {
   /** The ortho camera, zoomed and lowered by the service dive. */
   private updateDiveCamera(): OrthographicCamera {
     const dive = this.diveCamera;
-    dive.copy(this.orthoCamera);
+    // Field-by-field rather than copy(): Object3D.copy allocates every call.
+    const ortho = this.orthoCamera;
+    dive.left = ortho.left;
+    dive.right = ortho.right;
+    dive.top = ortho.top;
+    dive.bottom = ortho.bottom;
+    dive.near = ortho.near;
+    dive.far = ortho.far;
+    dive.position.copy(ortho.position);
+    dive.quaternion.copy(ortho.quaternion);
     dive.zoom = 1 + Math.pow(this.serviceRot, 1.2) * 7;
     dive.position.y = -0.15 * this.serviceRot;
     dive.updateProjectionMatrix();

@@ -856,6 +856,11 @@ test.describe('mission without the 3D stage', () => {
     await expect(mv.locator('.mv__text')).toHaveCSS('color', 'rgb(242, 245, 247)');
     await expect(mv.locator('.mv__en')).toHaveCSS('color', 'rgb(163, 174, 184)');
     await expect(mv.locator('.mv__inner')).toHaveCSS('position', 'static');
+    // The light theme never turns on here, so the dark header stays readable.
+    await mv.scrollIntoViewIfNeeded();
+    await page.evaluate(() => window.scrollBy(0, 1));
+    await page.waitForTimeout(300);
+    await expect(page.locator('body')).not.toHaveAttribute('data-light', 'true');
     await mv.scrollIntoViewIfNeeded();
     for (const sel of ['svg.mv__ttl', '.mv__line', '.mv__en']) {
       await expect(mv.locator(sel).first()).toBeVisible();
