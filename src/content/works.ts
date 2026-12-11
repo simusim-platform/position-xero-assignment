@@ -50,6 +50,8 @@ export const WORKS_COUNT = WORKS.length;
 export const SERVICE_ART: readonly WorkRecord[] = [
   { title: 'WEB', sub: 'SITES + LANDING PAGES', pal: HEAT },
   { title: 'SEARCH', sub: 'AI + TRADITIONAL', pal: CYAN },
+  // The Cognexa reel. The original shows /img/works/cognexa-reel.jpg (a client asset, 1600×900);
+  // set `img` to it once supplied and the panel shows the photo instead (spec m11 §5.3).
   { title: '', sub: '', pal: ['#EAF2F5', '#BFE9F5', '#8FD8EE'], bright: true },
 ];
 
