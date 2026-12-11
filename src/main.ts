@@ -12,6 +12,7 @@ import './styles/works-intro.css';
 import './styles/works.css';
 import './styles/mission.css';
 import './styles/calc.css';
+import './styles/service.css';
 import './styles/ledger.css';
 import './styles/outro.css';
 import './styles/footer.css';
@@ -27,7 +28,16 @@ import { initWorks, worksProgress } from './ui/works';
 import { WorksMedia } from './gl/works/media';
 import { WorksPanels } from './gl/works/panels';
 import { MissionScene } from './gl/mission/mission';
-import { calcInProgress, initMission, missionInProgress, worksOutroProgress } from './ui/mission';
+import { ServiceScene } from './gl/service/service';
+import {
+  calcInProgress,
+  initMission,
+  initVision,
+  missionInProgress,
+  visionProgress,
+  worksOutroProgress,
+} from './ui/mission';
+import { initService, serviceInProgress, serviceProgress } from './ui/service';
 import { initCalc, initCalcController } from './ui/calc';
 import { applyCurrency } from './ui/currency';
 
@@ -73,6 +83,8 @@ function main(): void {
         s.add(hero);
         s.add(new WorksPanels(s, media));
         s.add(new MissionScene(s, hero.glass));
+        // After the hero, so the glass has moved before the cover is worked out from it.
+        s.add(new ServiceScene(s, hero.glass, media));
       }
       connectStage(s, engine);
       // Scroll-faded copy runs only with the stage; the static layout leaves it in the flow.
@@ -82,6 +94,9 @@ function main(): void {
       initMission(engine);
       // After the mission layer, so each frame updates mission then calc, as the original.
       initCalc(engine);
+      // Then vision and services, still in the original's per-frame order.
+      initVision(engine);
+      initService(engine, s);
       void loader.finish(s.ready, {
         beforeHide: (l) => s.setLoaderTexture(l.snapshot()),
         afterHide: (playedIntro) => s.onLoadingComplete(playedIntro ? 3 : 1.2),
@@ -106,6 +121,9 @@ function connectStage(stage: Stage, engine: ScrollEngine): void {
       worksOutro: worksOutroProgress(runways, frame.y, vh),
       missionIn: missionInProgress(runways, frame.y, vh),
       calcIn: calcInProgress(runways, frame.y, vh),
+      vision: visionProgress(runways, frame.y, vh),
+      serviceIn: serviceInProgress(runways, frame.y, vh),
+      serviceProgress: serviceProgress(runways, frame.y, vh),
     });
     stage.changeSection(readState(frame.y, vh, runways).section);
   });

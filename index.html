@@ -523,6 +523,69 @@
         </p>
       </div>
     </div>
+    <!-- Vision copy ("THE FIRST 90 DAYS") over the light scene (src/ui/mission.ts). -->
+    <div class="mv mv--vision" data-visible="false">
+      <div class="mv__inner">
+        <h2 class="mv__heading">
+          <span class="visually-hidden">The first 90 days</span>
+          <svg class="mv__ttl" viewBox="0 0 1180 98" aria-hidden="true">
+            <text x="0" y="78" class="mv__ttl-text">THE FIRST 90 DAYS</text>
+          </svg>
+        </h2>
+        <div class="mv__cols">
+          <div class="mv__col">
+            <i>01 / AUDIT</i>
+            <p>
+              We pull your search visibility, your ad accounts and the places your enquiries leak.
+              You keep the findings whether you hire us or not.
+            </p>
+          </div>
+          <div class="mv__col">
+            <i>02 / BUILD</i>
+            <p>
+              Tracking, landing pages and campaigns live by week four. You approve every rand before
+              it spends.
+            </p>
+          </div>
+          <div class="mv__col">
+            <i>03 / COMPOUND</i>
+            <p>
+              Search and AI visibility build behind the site and keep adding up. Ads can bring leads
+              in sooner while they do.
+            </p>
+          </div>
+        </div>
+        <p class="mv__en">Written down before you sign. No twelve-month lock-in.</p>
+      </div>
+    </div>
+    <!-- Service copy over the service scene, one item at a time (src/ui/service.ts). -->
+    <div class="service-layer" data-visible="false">
+      <div class="service-item" data-service-item="0">
+        <div class="service-item__icon service-item__icon--sm" aria-hidden="true">
+          01 / WEB DEVELOPMENT
+        </div>
+        <h2 class="service-item__title">Websites built for leads</h2>
+        <p class="service-item__desc">
+          Websites and landing pages we design and build in code: quick to load, clear in the first
+          screen, and set up so every call and form fill is tracked. No WordPress, and no plugin
+          stack to keep patched.
+        </p>
+        <p class="service-item__en">The page every lead lands on, and you own it.</p>
+      </div>
+      <div class="service-item" data-service-item="1">
+        <div class="service-item__icon service-item__icon--lg" aria-hidden="true">
+          02 / AI + TRADITIONAL SEO
+        </div>
+        <h2 class="service-item__title">Search &amp; AI visibility</h2>
+        <p class="service-item__desc">
+          Search work for Google results, AI Overviews and the answers ChatGPT and Perplexity give,
+          so the people already searching for what you do can find your site. Technical, on-page and
+          content SEO plus AI-answer optimisation, because a growing share of your buyers ask a
+          model before they ever open a search box.
+        </p>
+        <p class="service-item__en">Position zero on Google. Named source in AI answers.</p>
+      </div>
+    </div>
     <main id="main" class="main" tabindex="-1">
       <!-- Scroll runways: empty spacers whose height sets how long each fixed scene stays on screen. -->
       <div class="runways" aria-hidden="true">
@@ -550,7 +613,14 @@
         <div class="runway runway--vision" data-runway="vision"></div>
         <div class="runway runway--vision-out" data-runway="vision-out"></div>
         <div class="runway runway--service-in" data-runway="service-in"></div>
-        <div class="runway runway--service" data-runway="service"></div>
+        <div class="runway runway--service" data-runway="service">
+          <!-- One 150lvh item per service panel; the third leads into Cognexa. -->
+          <div class="service-scroll">
+            <div class="service-scroll__item" data-service="0"></div>
+            <div class="service-scroll__item" data-service="1"></div>
+            <div class="service-scroll__item" data-service="2"></div>
+          </div>
+        </div>
         <div class="runway runway--cognexa" data-runway="cognexa"></div>
       </div>
       <section class="ledger" aria-label="What we do, who we do it for, and where">
