@@ -1,0 +1,168 @@
+/*
+ * Light-scene copy layers (`.mv`): mission now, vision later. Fixed over the stage; every
+ * change (opacity, blur, title stroke, line rise, the mission mask) is written per frame by
+ * src/ui/mission.ts, so nothing here transitions. Spec m8 §8.
+ */
+.mv {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  font-weight: 600;
+  overflow: hidden;
+  opacity: 0;
+}
+.mv[data-visible='true'] {
+  opacity: 1;
+}
+
+/* Opens from the bottom-left with the WebGL wipe; 3 % soft edge. */
+.mv--mission {
+  -webkit-mask-image: linear-gradient(
+    15deg,
+    #000 var(--mask-height, 0%),
+    transparent calc(var(--mask-height, 0%) + 3%)
+  );
+  mask-image: linear-gradient(
+    15deg,
+    #000 var(--mask-height, 0%),
+    transparent calc(var(--mask-height, 0%) + 3%)
+  );
+}
+
+.mv__inner {
+  position: relative;
+  width: 90%;
+  height: 100%;
+  margin: 0 auto;
+  padding-top: 15vh;
+}
+
+.mv__heading {
+  display: block;
+  font: inherit;
+}
+
+.mv__ttl {
+  display: block;
+  width: 62%;
+  overflow: visible;
+}
+
+/* Outline drawn by a sliding dash, then filled (`--fill` 0 → 1). */
+.mv__ttl-text {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 92px;
+  letter-spacing: -0.01em;
+  fill: var(--ink-70);
+  fill-opacity: var(--fill, 0);
+  stroke: var(--ink-70);
+  stroke-width: 1.2;
+}
+
+.mv__text {
+  margin-top: 70px;
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 3.2vmin;
+  line-height: 1.5em;
+  letter-spacing: -0.01em;
+  color: var(--bg);
+}
+
+.mv__line {
+  display: block;
+  margin-bottom: 0.32em;
+}
+
+.mv__rank {
+  margin-right: 18px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-style: normal;
+  letter-spacing: 0.22em;
+  color: var(--heat);
+}
+
+.mv__row {
+  display: inline-block;
+  padding-top: 10px;
+  border-top: 1px solid rgba(5, 7, 10, 0.18);
+}
+
+.mv__en {
+  position: static;
+  max-width: 44ch;
+  margin-top: 40px;
+  font-family: var(--text);
+  font-weight: 400;
+  font-size: max(1.5vmin, 12px);
+  line-height: 1.6em;
+  letter-spacing: 0.005em;
+  color: var(--ink-50);
+}
+
+@media (max-width: 768px) {
+  .mv__rank {
+    font-size: 13px;
+  }
+  .mv__text {
+    font-size: 15px;
+  }
+  .mv__en {
+    font-size: 14px;
+  }
+}
+
+/* Without the 3D stage the copy sits in the page flow, fully visible. */
+body.no-3d .mv,
+html:not(.js) .mv {
+  position: relative;
+  inset: auto;
+  opacity: 1;
+  pointer-events: auto;
+  overflow: visible;
+  padding: 9vh 5vw;
+}
+body.no-3d .mv__inner,
+html:not(.js) .mv__inner {
+  position: static;
+  inset: auto;
+  transform: none;
+  opacity: 1;
+  width: auto;
+  max-width: 68ch;
+}
+body.no-3d .mv__ttl-text,
+html:not(.js) .mv__ttl-text {
+  fill: currentColor;
+  stroke: none;
+}
+/*
+ * Deliberate fix (spec m8 §8.5): the original keeps the mask (closed, so the block is hidden)
+ * and the dark copy colours on its dark fallback page. Here the mask is off, the title is
+ * filled, and the copy uses the light ink.
+ */
+body.no-3d .mv--mission,
+html:not(.js) .mv--mission {
+  -webkit-mask-image: none;
+  mask-image: none;
+  color: var(--fg);
+}
+body.no-3d .mv--mission .mv__ttl-text,
+html:not(.js) .mv--mission .mv__ttl-text {
+  fill-opacity: 1;
+}
+body.no-3d .mv--mission .mv__text,
+html:not(.js) .mv--mission .mv__text {
+  color: var(--fg);
+}
+body.no-3d .mv--mission .mv__row,
+html:not(.js) .mv--mission .mv__row {
+  border-top-color: var(--rule);
+}
+body.no-3d .mv--mission .mv__en,
+html:not(.js) .mv--mission .mv__en {
+  color: var(--ink-15);
+}
