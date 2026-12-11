@@ -81,9 +81,8 @@ export interface WorksMotion {
 }
 
 /**
- * Smoothed vision and service motion (spec m10 §6.1), derived from the scroll state in the
- * original's lerp order. The Cognexa values belong to M11 and stay at rest for now, except
- * `cognexaView`, which already follows the panel index past the second service.
+ * Smoothed vision, service and Cognexa motion (spec m10 §6.1, m11 §4), derived from the scroll
+ * state in the original's lerp order.
  */
 export interface DiveMotion {
   /** Vision tilt of the glass (rate 0.5). */
@@ -96,9 +95,24 @@ export interface DiveMotion {
   thumbScroll: number;
   /** `thumbScroll` magnet-pulled toward whole values and smoothed (rate 0.5), at most 4. */
   thumbIndex: number;
+  /** The reel centring and flattening (rate 0.7). */
   cognexaIn: number;
+  /** The reel's peel into a full-screen quad: half from the panel index, half from cognexaIn. */
   cognexaView: number;
+  /** The reel fading to black, full from cognexa progress 0.25. */
   cognexaFade: number;
+}
+
+/**
+ * Which draws the stage skips this frame (spec m11 §6). Each leaves the on-screen pixels as
+ * they would be: A, the service scene covers the screen, so the main and light scenes are
+ * hidden; B, the reel has peeled to full screen and faded to black, so the service target is
+ * cleared to black instead of drawn; C, the stage has scrolled off-screen, so nothing is drawn.
+ */
+export interface RenderGates {
+  serviceOpaque: boolean;
+  blackOut: boolean;
+  offScreen: boolean;
 }
 
 export interface FrameContext {
@@ -188,8 +202,12 @@ export class Stage {
   };
   /** Whether the service scene was drawn on the last frame (its art animates only then). */
   serviceDrawn = false;
-  /** Frames drawn into the light and service targets (a probe for tests). */
-  readonly renderCounts = { mission: 0, service: 0 };
+  /** Frames drawn into the main, light and service targets, and frames run (test probes). */
+  readonly renderCounts = { main: 0, mission: 0, service: 0, frames: 0 };
+  /** The render gates in force on the last frame (a probe for tests). */
+  readonly gates: RenderGates = { serviceOpaque: false, blackOut: false, offScreen: false };
+  /** Whether the gates apply; `?no-gate` turns them off to compare pixels. */
+  gating = true;
   /** Whether the thumbs scene is drawn this frame (set by the works panels). */
   thumbsActive = false;
   readonly works: WorksMotion = { progress: 0, index: 0, velocity: 0, page: 0 };
@@ -213,7 +231,9 @@ export class Stage {
   private warming = false;
   private thumbsCleared = false;
   private onPointer = (e: PointerEvent) => this.setPointer(e.clientX, e.clientY);
-  private onVisibility = () => this.setRunning(!document.hidden && !this.contextLost);
+  /** Whether any of the sticky stage is on screen (gate C), set from the scroll position. */
+  private onScreen = true;
+  private onVisibility = () => this.setRunning(this.shouldRun());
   /** Stop drawing while the GPU context is gone (drawing then throws), resume on restore. */
   private contextLost = false;
   private onContextLost = (e: Event) => {
@@ -223,7 +243,7 @@ export class Stage {
   };
   private onContextRestored = () => {
     this.contextLost = false;
-    this.setRunning(!document.hidden);
+    this.setRunning(this.shouldRun());
   };
 
   private targets!: Targets;
@@ -280,7 +300,7 @@ export class Stage {
         if (this.destroyed) return;
         this.clock.start();
         this.started = true;
-        this.setRunning(!document.hidden && !this.contextLost);
+        this.setRunning(this.shouldRun());
       })
       .catch((error: unknown) => console.error('[stage] first frame failed', error));
     return true;
@@ -315,6 +335,18 @@ export class Stage {
 
   setScrollState(state: Partial<ScrollState>): void {
     Object.assign(this.scroll, state);
+  }
+
+  /**
+   * Gate C: once the sticky stage has scrolled off the top of the viewport the loop stops, as
+   * for a hidden tab, and starts again when it comes back.
+   */
+  setOnScreen(onScreen: boolean): void {
+    const value = onScreen || !this.gating;
+    if (value === this.onScreen) return;
+    this.onScreen = value;
+    this.gates.offScreen = !value;
+    this.setRunning(this.shouldRun());
   }
 
   changeSection(name: string): void {
@@ -384,6 +416,8 @@ export class Stage {
     const { width: pw, height: ph } = this.pixelSize();
     const t = this.targets;
     for (const target of [t.main, t.mission, t.service, t.thumbs, t.mixed]) target.setSize(pw, ph);
+    // A resized target loses its contents; under gate B it must be cleared again.
+    this.gates.blackOut = false;
     const qw = Math.max(1, Math.floor(pw / 4));
     const qh = Math.max(1, Math.floor(ph / 4));
     t.bloomA.setSize(qw, qh);
@@ -410,6 +444,10 @@ export class Stage {
     this.noise.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
+  }
+
+  private shouldRun(): boolean {
+    return !document.hidden && !this.contextLost && this.onScreen;
   }
 
   private setRunning(run: boolean): void {
@@ -515,12 +553,24 @@ export class Stage {
 
     const r = this.renderer;
     const t = this.targets;
-    this.renderMain();
+    const dive = this.dive;
+    // Gates (spec m11 §6), worked out after the layers so the cover and dive are this frame's;
+    // never on the warm-up frame, which must draw everything to compile it.
+    const gate = this.gating && !this.warming;
+    const opaque = gate && this.serviceVisible >= 1;
+    const blackOut =
+      opaque && dive.cognexaFade >= 1 && dive.cognexaView >= 0.995 && dive.listIn >= 0.995;
+    this.gates.serviceOpaque = opaque;
+
+    // A: the mix pass returns the service colour alone, so the scenes under it are skipped.
+    if (!opaque) {
+      this.renderMain();
+      if (!this.warming) this.renderCounts.main++;
+    }
     // The light scene is drawn only once the wipe shows it (and on the warm-up frame, so
     // its shaders are compiled before the first real frame).
     // The vision tilt keeps it drawn even if the wipe has been scrolled away.
-    const dive = this.dive;
-    if (this.wipe > 0.002 || dive.visionRot > 0.002 || this.warming) {
+    if (!opaque && (this.wipe > 0.002 || dive.visionRot > 0.002 || this.warming)) {
       r.setRenderTarget(t.mission);
       r.render(this.missionScene, this.orthoBlend > 0.5 ? this.updateDiveCamera() : this.camera);
       this.renderCounts.mission++;
@@ -529,6 +579,7 @@ export class Stage {
     // warm and the dive's screen has a frame to show (spec m10 §6.6).
     this.serviceDrawn =
       this.serviceView !== null &&
+      !blackOut &&
       (this.serviceVisible > 0.002 ||
         dive.serviceRot > 0.002 ||
         dive.visionRot > 0.3 ||
@@ -537,7 +588,13 @@ export class Stage {
       r.setRenderTarget(t.service);
       r.render(this.serviceView.scene, this.serviceView.camera);
       if (!this.warming) this.renderCounts.service++;
+    } else if (blackOut && !this.gates.blackOut) {
+      // B: the black full-screen reel would cover the target; clear it to black once instead.
+      r.setRenderTarget(t.service);
+      r.setClearColor(0x000000, 1);
+      r.clear();
     }
+    this.gates.blackOut = blackOut;
     const thumbs = this.thumbsActive;
     if (thumbs || !this.thumbsCleared) {
       r.setRenderTarget(t.thumbs);
@@ -554,6 +611,7 @@ export class Stage {
     this.passes.blurV.render(r, t.bloomA);
     this.passes.final.uniforms.uLoaded.value = this.animator.get('loaded');
     this.passes.final.render(r, null);
+    if (!this.warming) this.renderCounts.frames++;
   }
 
   /** Gallery lerps: progress (rate 1), magnet index (0.5) and wall page (0.7). */
@@ -586,11 +644,11 @@ export class Stage {
     d.listIn = l.follow('serviceListIn', s.serviceIn, 0.6);
     d.thumbScroll = (l.follow('thumbScroll', s.serviceProgress, 1) * 7 + 1) / 2;
     d.thumbIndex = Math.min(4, l.follow('thumbIndex', magnet(d.thumbScroll), 0.5));
-    // M11 drives these; until then Cognexa stays out and only the view lerp runs.
-    d.cognexaIn = 0;
-    d.cognexaFade = 0;
+    // Cognexa (spec m11 §4): the index alone peels the reel halfway; cognexaIn completes it.
+    d.cognexaIn = l.follow('cognexaIn', s.cognexaIn, 0.7);
     const view = Math.min(1, Math.max(0, Math.min(3, d.thumbIndex) - 2.5));
     d.cognexaView = l.follow('cognexaView', view, 0.7) + 0.5 * d.cognexaIn;
+    d.cognexaFade = Math.min(1, l.follow('cognexaFade', s.cognexa, 0.7) / 0.25);
   }
 
   /** The ortho camera, zoomed and lowered by the service dive. */

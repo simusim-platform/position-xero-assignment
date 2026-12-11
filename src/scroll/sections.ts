@@ -3,7 +3,7 @@
  * which rail item each runway lights, which runways use the light theme, and the scroll
  * positions at which the rail's twelve progress ticks light up.
  */
-import type { RunwayName, RunwayRegistry } from './registry';
+import type { RunwayName, RunwayRegistry, RunwaySpan } from './registry';
 
 export type RailKey = 'kv' | 'works' | 'mission' | 'calc' | 'vision' | 'service';
 
@@ -60,4 +60,15 @@ export function railTicks(r: RunwayRegistry, vh: number): number[] {
     top('vision-out'),
     top('service-in') - 0.5 * vh,
   ];
+}
+
+/**
+ * Span of one of the three equal `.service-scroll__item`s (150lvh each), derived from the
+ * service runway: start is the scroll position at which the item's top meets the viewport top.
+ * Item 2 entering the viewport bottom starts the Cognexa section (spec m11 §2.3).
+ */
+export function serviceItemSpan(r: RunwayRegistry, i: number): RunwaySpan {
+  const { start, end } = r.span('service');
+  const h = (end - start) / 3;
+  return { start: start + i * h, end: start + (i + 1) * h };
 }

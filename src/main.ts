@@ -13,9 +13,11 @@ import './styles/works.css';
 import './styles/mission.css';
 import './styles/calc.css';
 import './styles/service.css';
+import './styles/cognexa.css';
 import './styles/ledger.css';
 import './styles/outro.css';
 import './styles/footer.css';
+import { gsap } from 'gsap';
 import { initSideMenu } from './ui/side-menu';
 import { createScrollEngine, type ScrollEngine } from './scroll/engine';
 import { initScrollChrome, readState } from './scroll/chrome';
@@ -39,6 +41,8 @@ import {
 } from './ui/mission';
 import { initService, serviceInProgress, serviceProgress } from './ui/service';
 import { initCalc, initCalcController } from './ui/calc';
+import { cognexaInProgress, cognexaProgress, initCognexa } from './ui/cognexa';
+import { BinaryTrail, isLightSection } from './ui/binary-trail';
 import { applyCurrency } from './ui/currency';
 
 /** Without WebGL (or with reduced motion) the page drops the 3D stage for a static layout. */
@@ -73,9 +77,12 @@ function main(): void {
       useFallback(loader);
     } else {
       const s = stage;
+      const params = new URLSearchParams(window.location.search);
+      // `?no-gate` draws every scene every frame, to compare pixels with the gates on.
+      s.gating = !params.has('no-gate');
       // Layers go in before the warm-up frame (next microtask) so their shaders compile too.
       // `?no-scenes` leaves them out: tests that time the loader and scroll use it.
-      if (!new URLSearchParams(window.location.search).has('no-scenes')) {
+      if (!params.has('no-scenes')) {
         // The gallery art is built first: the wall and the panels both read it.
         const media = new WorksMedia();
         s.add(media);
@@ -97,6 +104,9 @@ function main(): void {
       // Then vision and services, still in the original's per-frame order.
       initVision(engine);
       initService(engine, s);
+      // Then Cognexa and, over everything 3D, the binary trail.
+      initCognexa(engine, s);
+      initTrail(s);
       void loader.finish(s.ready, {
         beforeHide: (l) => s.setLoaderTexture(l.snapshot()),
         afterHide: (playedIntro) => s.onLoadingComplete(playedIntro ? 3 : 1.2),
@@ -124,8 +134,13 @@ function connectStage(stage: Stage, engine: ScrollEngine): void {
       vision: visionProgress(runways, frame.y, vh),
       serviceIn: serviceInProgress(runways, frame.y, vh),
       serviceProgress: serviceProgress(runways, frame.y, vh),
+      cognexaIn: cognexaInProgress(runways, frame.y, vh),
+      cognexa: cognexaProgress(runways, frame.y, vh),
     });
     stage.changeSection(readState(frame.y, vh, runways).section);
+    // Gate C: past the ledger top the sticky stage is off-screen (spec m11 §6). Resume a
+    // viewport early so a frame is already drawn when the stage scrolls back into view.
+    stage.setOnScreen(frame.y < runways.ledgerStart + vh);
   });
   let timer = 0;
   window.addEventListener('resize', () => {
@@ -134,10 +149,26 @@ function connectStage(stage: Stage, engine: ScrollEngine): void {
   });
 }
 
+/**
+ * The binary trail (spec m11 §7), on the 3D path only. It draws on the page ticker, after the
+ * Cognexa layer, so it shares the scroll copy's frame.
+ */
+function initTrail(stage: Stage): BinaryTrail {
+  const trail = new BinaryTrail(document.querySelector<HTMLElement>('.content-wrap') ?? undefined);
+  gsap.ticker.add((_time, deltaTime) => {
+    const section = stage.currentSection;
+    trail.update(section, isLightSection(section), deltaTime / 1000);
+  });
+  window.__trail = trail;
+  return trail;
+}
+
 main();
 
 declare global {
   interface Window {
     __px?: { engine: ScrollEngine; loader: LoaderBoot; stage: Stage | null };
+    /** The binary trail, when the 3D stage is up (a probe for tests). */
+    __trail?: BinaryTrail;
   }
 }

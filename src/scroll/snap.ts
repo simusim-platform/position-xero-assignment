@@ -2,7 +2,9 @@
  * Scroll snapping. After wheel or touch input stops, the page settles on the nearest stop,
  * but only inside the two snapping zones the original uses:
  *  - the works gallery: seven evenly spaced stops, one per project;
- *  - from the works outro to the end of Cognexa: one stop per scene.
+ *  - from the works outro to the end of Cognexa: one stop per scene. The Cognexa runway is
+ *    its own snapper: from its start (`C − vh`) only the Cognexa stop applies, so a release
+ *    anywhere earlier in the reel peel settles back on a service stop (spec m11 §2.4).
  * The first screen, the works intro, the gap after the gallery and the ledger scroll freely.
  * Stop positions are in docs/spec/m2-scroll.md.
  */
@@ -34,12 +36,14 @@ export function snapZones(runways: RunwayRegistry, vh: number): SnapZone[] {
     runways.span('vision').end - vh,
     runways.span('service').start,
     runways.span('service').start + 1.4 * vh,
-    runways.span('cognexa').start + 0.71 * vh,
   ];
+  const cognexa = runways.span('cognexa').start;
 
+  // The 1 px gap between the two scene zones is covered by snapTarget's ±0.5 tolerance.
   return [
     { from: works.start, to: last, stops: worksStops },
-    { from: outro, to: runways.ledgerStart - vh, stops: sceneStops },
+    { from: outro, to: cognexa - vh - 1, stops: sceneStops },
+    { from: cognexa - vh, to: runways.ledgerStart - vh, stops: [cognexa + 0.71 * vh] },
   ];
 }
 

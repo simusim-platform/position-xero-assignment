@@ -435,10 +435,11 @@ test.describe('service copy', () => {
   test('carries the original copy', async ({ page }) => {
     await page.goto(SCENELESS);
     const layer = page.locator('.service-layer');
+    // The Cognexa layer follows it, then <main> (spec m11 §3.1).
     const next = await page.evaluate(
-      () => document.querySelector('.service-layer')?.nextElementSibling?.tagName,
+      () => document.querySelector('.service-layer')?.nextElementSibling?.className,
     );
-    expect(next).toBe('MAIN');
+    expect(next).toBe('cognexa');
     const items = layer.locator('.service-item');
     await expect(items).toHaveCount(2);
     await expect(layer.locator('.service-item__icon')).toHaveText([
