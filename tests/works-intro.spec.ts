@@ -31,15 +31,19 @@ test.describe('works intro fade windows', () => {
 test.describe('works intro layers', () => {
   test('fade with scroll and are inert while hidden', async ({ page }) => {
     test.setTimeout(60_000);
-    await page.goto('/experience?no-scenes');
-    await page.evaluate(() => window.__px?.stage?.ready);
+    await page.goto('/experience?debug&no-scenes');
+    await page.evaluate(() => window.__px?.ready);
     const vh = await page.evaluate(() => window.innerHeight);
-    const hero = page.locator('.hero-layer');
+    // The hero's h1 stays exposed; the rest of the hero (with its link) goes inert.
+    const hero = page.locator('.hero-layer .hero__sub');
+    const claim = page.locator('.hero-layer .hero__claim');
     const stakes = page.locator('.stakes-layer');
     const opacity = (sel: string) =>
       page.evaluate((s) => Number(document.querySelector<HTMLElement>(s)?.style.opacity), sel);
 
     await expect(hero).toHaveAttribute('inert', '');
+    await expect(page.locator('.hero-layer .hero__cta')).toHaveAttribute('inert', '');
+    await expect(page.locator('.hero-layer')).not.toHaveAttribute('inert', '');
     const cases: Array<[number, number, number]> = [
       [0.04, 0.5, 0],
       [0.2, 1, 0],
@@ -61,13 +65,14 @@ test.describe('works intro layers', () => {
       else await expect(hero).not.toHaveAttribute('inert', '');
       if (s < 0.05) await expect(stakes).toHaveAttribute('inert', '');
       else await expect(stakes).not.toHaveAttribute('inert', '');
+      await expect(claim).not.toHaveAttribute('inert', '');
     }
   });
 
   test('stay in the page flow, visible, without the 3D stage', async ({ browser }) => {
     const context = await browser.newContext({ reducedMotion: 'reduce' });
     const page = await context.newPage();
-    await page.goto('/experience');
+    await page.goto('/experience?debug');
     await expect(page.locator('body')).toHaveClass(/no-3d/);
     for (const sel of ['.hero-layer', '.stakes-layer']) {
       const layer = page.locator(sel);
@@ -80,7 +85,7 @@ test.describe('works intro layers', () => {
   });
 
   test('carry the original copy, with the page’s only h1', async ({ page }) => {
-    await page.goto('/experience?no-scenes');
+    await page.goto('/experience?debug&no-scenes');
     await expect(page.locator('h1')).toHaveCount(1);
     await expect(page.locator('.hero__claim span')).toHaveText([
       'Web design and SEO',
@@ -110,7 +115,7 @@ async function measure(browser: Browser, phone: boolean) {
       : { viewport: { width: 1024, height: 768 } },
   );
   const page = await context.newPage();
-  await page.goto('/experience?no-scenes');
+  await page.goto('/experience?debug&no-scenes');
   await page.evaluate(() => document.fonts.ready);
   const boxes = await page.evaluate(() =>
     Object.fromEntries(
@@ -171,8 +176,8 @@ test.describe('works intro scene', () => {
     page,
   }) => {
     test.setTimeout(90_000);
-    await page.goto('/experience');
-    await page.evaluate(() => window.__px?.stage?.ready);
+    await page.goto('/experience?debug');
+    await page.evaluate(() => window.__px?.ready);
     const vh = await page.evaluate(() => window.innerHeight);
     const state = () =>
       page.evaluate(() => {

@@ -22,7 +22,7 @@ import type { RunwayName, RunwayRegistry } from '../src/scroll/registry';
  * M9: the revenue calculator on the calc runway. Numbers from docs/spec/m9-calculator.md.
  * Page checks load without scene layers (`?no-scenes`); the HTML layer does not need them.
  */
-const SCENELESS = '/experience?no-scenes';
+const SCENELESS = '/experience?debug&no-scenes';
 
 const DESKTOP_VIEW: BrowserContextOptions = { viewport: { width: 1024, height: 768 } };
 const PHONE_VIEW: BrowserContextOptions = {
@@ -267,7 +267,7 @@ async function openPage(browser: Browser, view: BrowserContextOptions, url = SCE
   const context = await browser.newContext(view);
   const page = await context.newPage();
   await page.goto(url);
-  await page.evaluate(() => window.__px?.stage?.ready);
+  await page.evaluate(() => window.__px?.ready);
   await page.evaluate(() => document.fonts.ready);
   return { context, page };
 }
@@ -324,8 +324,8 @@ test.describe('calculator markup and outputs', () => {
         el?.nextElementSibling?.className,
       ];
     });
-    // M10 puts the vision copy (then the service layer) between the calculator and <main>.
-    expect(order).toEqual(['BODY', 'mv mv--mission', 'mv mv--vision']);
+    // Between the mission and vision copy; since M13 the fixed copy layers sit inside <main>.
+    expect(order).toEqual(['MAIN', 'mv mv--mission', 'mv mv--vision']);
     await expect(calc).toHaveAttribute('data-visible', /true|false/);
     await expect(calc.locator('.calc__kicker')).toHaveText('FREE TOOL');
     await expect(calc.locator('h2.calc__title')).toHaveText(
@@ -658,7 +658,7 @@ async function checkFade(browser: Browser, view: BrowserContextOptions): Promise
             Math.abs(s.opacity - opacity) < 0.01 &&
             Math.abs(s.blur - blur) < 0.1 &&
             s.visible === visible &&
-            s.inert === (visible !== 'true') &&
+            s.inert === (visible !== 'true' || opacity < 0.01) &&
             s.section === section &&
             (view.isMobile || s.rail === rail) &&
             s.light === 'true'
@@ -941,7 +941,7 @@ test.describe('calculator without the 3D stage', () => {
     page.on('console', (m) => {
       if (m.type() === 'error') errors.push(m.text());
     });
-    await page.goto('/experience');
+    await page.goto('/experience?debug');
     await expect(page.locator('body')).toHaveClass(/no-3d/);
     const calc = page.locator('.calc');
     await expect(calc).toHaveCSS('position', 'relative');
@@ -971,8 +971,8 @@ test.describe('calculator without the 3D stage', () => {
     for (const sel of ['.calc__title', '#calc-annual', '.calc__cta-link']) {
       await expect(page.locator(sel)).toBeVisible();
     }
-    // Reduced motion: thumb and CTA transitions are effectively instant.
-    await expect(page.locator('.calc__cta-link')).toHaveCSS('transition-duration', /1e-05s/);
+    // Reduced motion: thumb and CTA transitions are instant.
+    await expect(page.locator('.calc__cta-link')).toHaveCSS('transition-duration', '0s');
     // In the flow after the mission copy, before the runways.
     const box = await calc.boundingBox();
     const mv = await page.locator('.mv--mission').boundingBox();

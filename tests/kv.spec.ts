@@ -30,8 +30,8 @@ test.describe('hero scene', () => {
       if (m.type() === 'error') errors.push(m.text());
     });
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto('/experience');
-    await page.evaluate(() => window.__px?.stage?.ready);
+    await page.goto('/experience?debug');
+    await page.evaluate(() => window.__px?.ready);
     const scene = await page.evaluate(() => {
       const stage = window.__px?.stage;
       return {
@@ -48,8 +48,8 @@ test.describe('hero scene', () => {
 
   test('compiles every shader before the first frame', async ({ page }) => {
     test.setTimeout(60_000);
-    await page.goto('/experience');
-    await page.evaluate(() => window.__px?.stage?.ready);
+    await page.goto('/experience?debug');
+    await page.evaluate(() => window.__px?.ready);
     const programs = () =>
       page.evaluate(() => window.__px?.stage?.renderer.info.programs?.length ?? -1);
     const before = await programs();
@@ -62,8 +62,8 @@ test.describe('hero scene', () => {
     page,
   }, info) => {
     test.setTimeout(60_000);
-    await page.goto('/experience');
-    await page.evaluate(() => window.__px?.stage?.ready);
+    await page.goto('/experience?debug');
+    await page.evaluate(() => window.__px?.ready);
     await expect(page.locator('body')).toHaveAttribute('data-gl-ready', 'true', {
       timeout: 15_000,
     });
@@ -106,7 +106,7 @@ test.describe('hero scene', () => {
   });
 
   test('the intro text rises in once the scene is revealed', async ({ page }) => {
-    await page.goto('/experience');
+    await page.goto('/experience?debug');
     const inner = page.locator('.kv-intro__inner');
     await expect(page.locator('body')).toHaveAttribute('data-gl-ready', 'true', {
       timeout: 20_000,

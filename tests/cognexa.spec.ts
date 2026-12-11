@@ -12,7 +12,7 @@ import { cognexaInProgress, cognexaOpacity, cognexaProgress } from '../src/ui/co
  * (`?no-scenes`); the gate tests run the full stage, software-rendered here at a few frames a
  * second.
  */
-const SCENELESS = '/experience?no-scenes';
+const SCENELESS = '/experience?debug&no-scenes';
 
 interface Geometry {
   vh: number;
@@ -234,7 +234,7 @@ async function openContext(browser: Browser, phone: boolean, url = SCENELESS) {
   );
   const page = await context.newPage();
   await page.goto(url);
-  await page.evaluate(() => window.__px?.stage?.ready);
+  await page.evaluate(() => window.__px?.ready);
   await page.evaluate(() => document.fonts.ready);
   return { context, page };
 }
@@ -244,9 +244,10 @@ test.describe('Cognexa markup', () => {
     await page.goto(SCENELESS);
     const order = await page.evaluate(() => {
       const el = document.querySelector('.cognexa');
-      return [el?.previousElementSibling?.className, el?.nextElementSibling?.tagName];
+      return [el?.previousElementSibling?.className, el?.nextElementSibling?.className];
     });
-    expect(order).toEqual(['service-layer', 'MAIN']);
+    // Since M13 the copy layers sit inside <main>, just before the runways.
+    expect(order).toEqual(['service-layer', 'runways']);
     const root = page.locator('.cognexa');
     await expect(root).toHaveAttribute('data-visible', /true|false/);
     await expect(root.locator('.cognexa__shade')).toHaveCount(1);
@@ -605,7 +606,7 @@ test.describe('Cognexa without the 3D stage', () => {
           errors.push(m.text());
         }
       });
-      await page.goto('/experience');
+      await page.goto('/experience?debug');
       if (mode === 'reduced motion') await expect(page.locator('body')).toHaveClass(/no-3d/);
       // No trail on the static page.
       await expect(page.locator('.binary-trail')).toHaveCount(0);
@@ -711,7 +712,7 @@ test.describe('binary trail', () => {
     });
     const page = await context.newPage();
     await page.goto(SCENELESS);
-    await page.evaluate(() => window.__px?.stage?.ready);
+    await page.evaluate(() => window.__px?.ready);
     const canvas = page.locator('canvas.binary-trail');
     await expect(canvas).toHaveCount(1);
     await expect(canvas).toHaveAttribute('aria-hidden', 'true');
@@ -855,8 +856,8 @@ test.describe('render gates', () => {
     page.on('console', (m) => {
       if (m.type() === 'error') errors.push(m.text());
     });
-    await page.goto('/experience');
-    await page.evaluate(() => window.__px?.stage?.ready);
+    await page.goto('/experience?debug');
+    await page.evaluate(() => window.__px?.ready);
     const slow = { timeout: 150_000 };
     const g = await geometry(page);
     const vt = await page.evaluate(() => window.__px?.engine.runways.span('vision').start ?? 0);
@@ -938,8 +939,8 @@ test.describe('render gates', () => {
     test.setTimeout(300_000);
     const context = await browser.newContext({ viewport: { width: 1024, height: 768 } });
     const page = await context.newPage();
-    await page.goto('/experience?no-gate');
-    await page.evaluate(() => window.__px?.stage?.ready);
+    await page.goto('/experience?debug&no-gate');
+    await page.evaluate(() => window.__px?.ready);
     const g = await geometry(page);
     await holdAt(page, g.c + 0.71 * g.vh);
     await expect

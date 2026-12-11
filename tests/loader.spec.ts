@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
  * These tests time the loader, camera and scroll, not the scenes. Software-rendered WebGL here
  * runs the full hero at a few frames a second, so they load the page without scene layers.
  */
-const SCENELESS = '/experience?no-scenes';
+const SCENELESS = '/experience?debug&no-scenes';
 
 const TAGLINE = 'Web development & SEO for service businesses.';
 

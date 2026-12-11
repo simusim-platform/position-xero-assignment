@@ -137,8 +137,8 @@ const currentItem = (page: Page) =>
 test.describe('works layer', () => {
   test('shows the project under the centre line, scrolling down and back up', async ({ page }) => {
     test.setTimeout(90_000);
-    await page.goto('/experience?no-scenes');
-    await page.evaluate(() => window.__px?.stage?.ready);
+    await page.goto('/experience?debug&no-scenes');
+    await page.evaluate(() => window.__px?.ready);
     const layer = page.locator('.works-layer');
     await expect(layer).toHaveAttribute('data-visible', 'false');
     await expect(layer).toHaveAttribute('inert', '');
@@ -159,8 +159,8 @@ test.describe('works layer', () => {
 
   test('cross-fades the articles and keeps hidden ones out of reach', async ({ page }) => {
     test.setTimeout(60_000);
-    await page.goto('/experience?no-scenes');
-    await page.evaluate(() => window.__px?.stage?.ready);
+    await page.goto('/experience?debug&no-scenes');
+    await page.evaluate(() => window.__px?.ready);
     const layer = page.locator('.works-layer');
     const more = page.locator('.works-more a');
     await expect(layer).toHaveCSS('transition-duration', '0.5s');
@@ -239,8 +239,8 @@ test.describe('works layer', () => {
   });
 
   test('carries the original copy for all seven projects', async ({ page }) => {
-    await page.goto('/experience?no-scenes');
-    await page.evaluate(() => window.__px?.stage?.ready);
+    await page.goto('/experience?debug&no-scenes');
+    await page.evaluate(() => window.__px?.ready);
     const items = page.locator('.works-item');
     await expect(items).toHaveCount(7);
     await expect(page.locator('.works-item__result b')).toHaveText([
@@ -327,7 +327,7 @@ test.describe('works layer', () => {
   test('stays in the page flow, visible, without the 3D stage', async ({ browser }) => {
     const context = await browser.newContext({ reducedMotion: 'reduce' });
     const page = await context.newPage();
-    await page.goto('/experience');
+    await page.goto('/experience?debug');
     await expect(page.locator('body')).toHaveClass(/no-3d/);
     const layer = page.locator('.works-layer');
     await expect(layer).toHaveCSS('position', 'relative');
@@ -354,8 +354,8 @@ async function measure(browser: Browser, phone: boolean) {
       : { viewport: { width: 1024, height: 768 } },
   );
   const page = await context.newPage();
-  await page.goto('/experience?no-scenes');
-  await page.evaluate(() => window.__px?.stage?.ready);
+  await page.goto('/experience?debug&no-scenes');
+  await page.evaluate(() => window.__px?.ready);
   await page.evaluate(() => document.fonts.ready);
   const boxes = await page.evaluate(() => {
     const box = (el: Element | null) => {
@@ -453,8 +453,8 @@ test.describe('works scene', () => {
     page.on('request', (r) => {
       if (r.url().includes('/img/works/')) errors.push(`requested ${r.url()}`);
     });
-    await page.goto('/experience');
-    await page.evaluate(() => window.__px?.stage?.ready);
+    await page.goto('/experience?debug');
+    await page.evaluate(() => window.__px?.ready);
     const probe = () =>
       page.evaluate(() => {
         const stage = window.__px?.stage;

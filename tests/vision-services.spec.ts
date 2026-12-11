@@ -1,6 +1,7 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { PNG } from 'pngjs';
-import { diveScreenScale, diveSplit, diveUnfold } from '../src/gl/hero/glass-x';
+import { diveSplit } from '../src/gl/hero/glass-x';
+import { diveScreenScale, diveUnfold } from '../src/gl/hero/dive-screen';
 import { diveCover, serviceScale } from '../src/gl/service/service';
 import { diveZoom } from '../src/gl/stage';
 import { visionOutProgress, visionProgress } from '../src/ui/mission';
@@ -18,7 +19,7 @@ import type { RunwayName, RunwayRegistry } from '../src/scroll/registry';
  * Timing and layout checks load the page without scene layers (`?no-scenes`); the scene test
  * runs the full stage, software-rendered here at a few frames a second.
  */
-const SCENELESS = '/experience?no-scenes';
+const SCENELESS = '/experience?debug&no-scenes';
 
 interface Geometry {
   vh: number;
@@ -224,7 +225,7 @@ async function openContext(browser: Browser, phone: boolean, url = SCENELESS) {
   );
   const page = await context.newPage();
   await page.goto(url);
-  await page.evaluate(() => window.__px?.stage?.ready);
+  await page.evaluate(() => window.__px?.ready);
   await page.evaluate(() => document.fonts.ready);
   return { context, page };
 }
@@ -380,7 +381,7 @@ test.describe('vision copy', () => {
     test.skip(info.project.name !== 'desktop', 'controller maths are size independent');
     test.setTimeout(90_000);
     await page.goto(SCENELESS);
-    await page.evaluate(() => window.__px?.stage?.ready);
+    await page.evaluate(() => window.__px?.ready);
     const g = await tops(page);
     const copy = () =>
       page.evaluate(() => {
@@ -476,7 +477,7 @@ test.describe('service copy', () => {
     test.skip(info.project.name !== 'desktop', 'controller maths are size independent');
     test.setTimeout(90_000);
     await page.goto(SCENELESS);
-    await page.evaluate(() => window.__px?.stage?.ready);
+    await page.evaluate(() => window.__px?.ready);
     const g = await tops(page);
     const setCover = (v: number) =>
       page.evaluate((v) => {
@@ -678,7 +679,7 @@ test.describe('vision and services without the 3D stage', () => {
     page.on('console', (m) => {
       if (m.type() === 'error') errors.push(m.text());
     });
-    await page.goto('/experience');
+    await page.goto('/experience?debug');
     await expect(page.locator('body')).toHaveClass(/no-3d/);
     const mv = page.locator('.mv--vision');
     await expect(mv).toHaveCSS('position', 'relative');
@@ -799,8 +800,8 @@ test.describe('service scene', () => {
     page.on('request', (r) => {
       if (r.url().includes('/img/works/')) errors.push(`requested ${r.url()}`);
     });
-    await page.goto('/experience');
-    await page.evaluate(() => window.__px?.stage?.ready);
+    await page.goto('/experience?debug');
+    await page.evaluate(() => window.__px?.ready);
     const slow = { timeout: 150_000 };
     const g = await tops(page);
     const start = await probeStage(page);

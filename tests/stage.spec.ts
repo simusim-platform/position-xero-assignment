@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
  * These tests time the loader, camera and scroll, not the scenes. Software-rendered WebGL here
  * runs the full hero at a few frames a second, so they load the page without scene layers.
  */
-const SCENELESS = '/experience?no-scenes';
+const SCENELESS = '/experience?debug&no-scenes';
 
 test.describe('WebGL stage', () => {
   test('mounts a sticky canvas over the runways and starts without console errors', async ({
@@ -15,11 +15,11 @@ test.describe('WebGL stage', () => {
       if (m.type() === 'error') errors.push(m.text());
     });
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto('/experience');
+    await page.goto('/experience?debug');
     const canvas = page.locator('#gl-canvas canvas');
     await expect(canvas).toHaveCount(1);
     await expect(canvas).toHaveAttribute('aria-hidden', 'true');
-    await page.evaluate(() => window.__px?.stage?.ready);
+    await page.evaluate(() => window.__px?.ready);
     await expect(page.locator('#loading')).toHaveAttribute('data-done', 'true', { timeout: 8000 });
     const box = await canvas.boundingBox();
     const vp = page.viewportSize();
@@ -61,7 +61,7 @@ test.describe('WebGL stage', () => {
 
   test('tightens the camera on the first screen and relaxes it after', async ({ page }) => {
     await page.goto(SCENELESS);
-    await page.evaluate(() => window.__px?.stage?.ready);
+    await page.evaluate(() => window.__px?.ready);
     expect(await page.evaluate(() => window.__px?.stage?.animator.get('kvZoom'))).toBe(1);
     await page.evaluate(() =>
       window.__px?.engine.lenis?.scrollTo(3000, { immediate: true, force: true }),
@@ -78,7 +78,7 @@ test.describe('WebGL stage', () => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(SCENELESS);
-    await page.evaluate(() => window.__px?.stage?.ready);
+    await page.evaluate(() => window.__px?.ready);
     const lost = await page.evaluate(() => {
       const gl = window.__px?.stage?.renderer.getContext();
       const ext = gl?.getExtension('WEBGL_lose_context');

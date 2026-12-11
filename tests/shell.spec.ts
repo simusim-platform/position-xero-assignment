@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test.describe('static shell', () => {
   test('renders every ledger section in order', async ({ page }) => {
-    await page.goto('/experience');
+    await page.goto('/experience?debug');
     await expect(page.locator('.ledger__label')).toHaveText([
       'Who You’re Working With',
       'The Problem',
@@ -24,7 +24,7 @@ test.describe('static shell', () => {
   });
 
   test('uses the original font faces', async ({ page }) => {
-    await page.goto('/experience');
+    await page.goto('/experience?debug');
     const loaded = await page.evaluate(async () => {
       await document.fonts.ready;
       return [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family);
@@ -33,7 +33,7 @@ test.describe('static shell', () => {
   });
 
   test('external links open safely', async ({ page }) => {
-    await page.goto('/experience');
+    await page.goto('/experience?debug');
     const unsafe = await page.$$eval(
       'a[target="_blank"]',
       (links) => links.filter((a) => !(a.getAttribute('rel') ?? '').includes('noopener')).length,
@@ -46,7 +46,7 @@ test.describe('phone menu', () => {
   test.skip(({ isMobile }) => !isMobile, 'phone only');
 
   test('opens, traps focus start, and closes with Escape and backdrop', async ({ page }) => {
-    await page.goto('/experience');
+    await page.goto('/experience?debug');
     const toggle = page.locator('.hamburger');
     const menu = page.locator('.side-menu');
     await expect(page.locator('.header__nav')).toBeHidden();
@@ -71,8 +71,12 @@ test.describe('desktop chrome', () => {
   test.skip(({ isMobile }) => !!isMobile, 'desktop only');
 
   test('shows nav, contact button and rail; hides hamburger', async ({ page }) => {
-    await page.goto('/experience');
+    await page.goto('/experience?debug');
     await expect(page.locator('.header__nav a')).toHaveCount(5);
+    // Since M13 the header is also visibility-hidden (out of the tab order) until the loader lifts.
+    await expect(page.locator('body')).toHaveAttribute('data-gl-ready', 'true', {
+      timeout: 20_000,
+    });
     await expect(page.locator('.btn-contact')).toBeVisible();
     await expect(page.locator('.hamburger')).toBeHidden();
     // On the first screen the rail is hidden; it fades in with the works intro.
@@ -87,7 +91,7 @@ test.describe('phone menu keyboard and scroll', () => {
   test('locks scroll, keeps Tab inside the menu and toggle, closes on link click', async ({
     page,
   }) => {
-    await page.goto('/experience');
+    await page.goto('/experience?debug');
     await page.locator('.hamburger').click();
     await expect(page.locator('html')).toHaveCSS('overflow', 'hidden');
 
@@ -120,14 +124,14 @@ test.describe('phone menu keyboard and scroll', () => {
 
 test.describe('landmarks and resize', () => {
   test('main holds the ledger and outro, and the footer follows it', async ({ page }) => {
-    await page.goto('/experience');
+    await page.goto('/experience?debug');
     await expect(page.locator('main .ledger')).toHaveCount(1);
     await expect(page.locator('main .outro')).toHaveCount(1);
     await expect(page.locator('main .footer')).toHaveCount(0);
   });
 
   test('ledger buttons keep button colours, not the link colour', async ({ page }) => {
-    await page.goto('/experience');
+    await page.goto('/experience?debug');
     const btn = page.locator('.ledger__prose .ledger__btn:not(.ledger__btn--solid)').first();
     await expect(btn).toHaveCSS('color', 'rgb(242, 245, 247)');
   });
@@ -137,7 +141,7 @@ test.describe('landmarks and resize', () => {
     isMobile,
   }) => {
     test.skip(!isMobile, 'phone only');
-    await page.goto('/experience');
+    await page.goto('/experience?debug');
     await page.locator('.hamburger').click();
     await expect(page.locator('.side-menu')).toHaveClass(/is-open/);
     await page.setViewportSize({ width: 1024, height: 768 });
