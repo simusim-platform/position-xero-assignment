@@ -354,6 +354,7 @@ export class Stage {
   }
 
   destroy(): void {
+    if (this.destroyed) return;
     this.destroyed = true;
     this.setRunning(false);
     window.removeEventListener('pointermove', this.onPointer);
@@ -409,6 +410,8 @@ export class Stage {
   }
 
   private compileOnce(): Promise<unknown> {
+    // A start that failed before the warm-up frame has already disposed everything.
+    if (this.destroyed) return Promise.resolve();
     const renderer = this.renderer;
     const render = renderer.render.bind(renderer);
     const pending: Promise<unknown>[] = [];
