@@ -1,7 +1,7 @@
 .ledger {
   position: relative;
   z-index: 6;
-  padding: 14vh var(--gutter) 10vh;
+  padding: 14vh 5vw 10vh;
   background: var(--bg);
 }
 
@@ -55,7 +55,9 @@
   font-family: var(--display);
   font-size: clamp(26px, 3vw, 38px);
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
+  color: var(--fg);
 }
 
 .ledger-stat__label {
@@ -124,6 +126,12 @@
 
 .ledger__prose a:not(.ledger__btn) {
   color: var(--signal);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ledger__prose a:not(.ledger__btn):hover {
+  color: var(--fg);
 }
 
 .ledger__prose strong {
@@ -143,7 +151,7 @@
 }
 
 .ledger__btn {
-  display: block;
+  display: inline-block;
   padding: 13px 24px;
   font-family: var(--mono);
   font-size: 12px;
@@ -208,7 +216,8 @@
   min-height: 108px;
 }
 
-.ledger-card--link:hover {
+.ledger-card--link:hover,
+.ledger-card--post:hover {
   border-color: var(--signal);
   background: var(--hover-fill);
 }
@@ -235,6 +244,7 @@
 }
 
 .ledger-card__tag {
+  margin-top: auto;
   font-family: var(--mono);
   font-size: 12px;
   letter-spacing: 0.14em;
@@ -287,48 +297,40 @@
   }
 
   .ledger__grid,
+  .ledger__grid--6,
   .ledger__grid--4 {
     grid-template-columns: repeat(2, 1fr);
   }
 }
 
 @media (max-width: 768px) {
-  .ledger {
-    padding: 10vh var(--gutter) 8vh;
-  }
-
-  .ledger__section + .ledger__section {
-    margin-top: 9vh;
-  }
-
-  .ledger__label {
-    font-size: 13px;
-  }
-
+  .ledger__label,
   .ledger__btn,
   .ledger-card__num,
-  .ledger-card__tag {
-    font-size: 13px;
-  }
-
-  .ledger-card__more {
+  .ledger-card__tag,
+  .ledger-card__more,
+  .ledger__badges li,
+  .ledger__photo figcaption {
     font-size: 13px;
   }
 
   .ledger-stat__label {
     font-size: 14px;
   }
+}
 
-  .ledger__badges {
-    flex-direction: column;
-    align-items: flex-start;
+/* Single column, tighter padding and gaps only below 640 px (two columns hold up to 768). */
+@media (max-width: 640px) {
+  .ledger {
+    padding: 10vh 6vw 8vh;
   }
 
-  .ledger__badges li {
-    font-size: 13px;
+  .ledger__section + .ledger__section {
+    margin-top: 9vh;
   }
 
   .ledger__grid,
+  .ledger__grid--6,
   .ledger__grid--4 {
     grid-template-columns: 1fr;
   }

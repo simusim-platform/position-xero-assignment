@@ -10,6 +10,7 @@
   top: 0;
   height: 100vh;
   overflow: hidden;
+  pointer-events: none;
 }
 
 .outro__glow,
@@ -23,15 +24,30 @@
 .outro__offer {
   position: absolute;
   top: 12vh;
-  left: var(--gutter);
+  left: 5vw;
   z-index: 7;
-  max-width: min(28vw, 351px);
+  width: min(34ch, 28vw);
+  pointer-events: auto;
+}
+
+/* A soft dark backdrop that keeps the copy readable over the glow and the word. */
+.outro__offer::before {
+  content: '';
+  position: absolute;
+  inset: -44px -130px -40px -5vw;
+  z-index: -1;
+  background: radial-gradient(
+    125% 115% at 0% 45%,
+    rgba(5, 7, 10, 0.96),
+    rgba(5, 7, 10, 0.9) 50%,
+    rgba(5, 7, 10, 0) 86%
+  );
 }
 
 .outro__offer h2 {
   margin-bottom: 22px;
   font-family: var(--display);
-  font-size: clamp(28px, 2.9vw, 52px);
+  font-size: clamp(28px, 2.9vw, 44px);
   font-weight: 700;
   line-height: 1.06;
   letter-spacing: -0.02em;
@@ -39,6 +55,7 @@
 
 .outro__offer p {
   margin-bottom: 30px;
+  font-family: var(--text);
   font-size: 15px;
   line-height: 1.75;
   color: var(--ink-05);
@@ -78,8 +95,10 @@
   color: var(--ink-15);
 }
 
-.outro__phone a {
+.outro__offer .outro__phone a {
   color: var(--fg);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .outro__offer .outro__reply {
@@ -91,30 +110,59 @@
   color: var(--ink-30);
 }
 
-#outro-mark {
+/* The X. Its width is set by script on the 3D path (spec m12 §5.3); left is tweened there too. */
+.outro__mark {
   position: absolute;
-  top: 50vh;
+  top: 50%;
   right: 6vw;
-  width: 15vw;
+  width: 17%;
   height: auto;
-  fill: #000;
+  transform: translateY(-50%);
 }
 
 @media (max-width: 768px) {
   .outro {
-    height: 100vh;
+    height: auto;
   }
 
   .outro__offer {
-    right: var(--gutter);
-    max-width: none;
+    top: 12vh;
+    left: 6vw;
+    width: 88vw;
   }
 
-  #outro-mark {
-    top: auto;
-    right: auto;
-    bottom: 6vh;
-    left: var(--gutter);
-    width: 88px;
+  .outro__offer::before {
+    inset: -52px -12vw -46px;
+    background: linear-gradient(
+      rgba(5, 7, 10, 0),
+      rgba(5, 7, 10, 0.88) 16%,
+      rgba(5, 7, 10, 0.93) 42%,
+      rgba(5, 7, 10, 0.93) 62%,
+      rgba(5, 7, 10, 0.88) 84%,
+      rgba(5, 7, 10, 0)
+    );
+  }
+
+  .outro__mark {
+    inset: auto auto 6vh 50%;
+    width: 30%;
+    transform: none;
+  }
+
+  .outro__offer .outro__phone {
+    font-size: 14px;
+    letter-spacing: 0.04em;
+  }
+
+  .outro__offer .outro__phone a {
+    display: inline-block;
+    padding: 14px 0;
+    margin: -14px 0;
+  }
+
+  .outro__offer .outro__reply {
+    font-size: 13px;
+    line-height: 1.6;
+    letter-spacing: 0.14em;
   }
 }
