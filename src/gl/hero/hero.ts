@@ -68,7 +68,6 @@ export class HeroLayer implements StageLayer {
   }
 
   update({ dt, time, scroll, works, lerper, animator, stage }: FrameContext): void {
-    const page = lerper.follow('missionScroll', scroll.page, 0.5);
     const velocity = lerper.follow('lenisVel', Math.max(-30, Math.min(30, scroll.velocity)), 0.5);
     this.glass.hover(stage.pointer.x, stage.pointer.y);
     this.glass.update(dt, velocity);
@@ -76,7 +75,8 @@ export class HeroLayer implements StageLayer {
     this.wall.setWorksTitleProgress(lerper.follow('worksTitle', scroll.worksTitle, 0.3));
     this.wall.setWorksProgress(works.progress, works.page);
     this.wall.update(time);
-    this.grid.setScroll(page * 0.1);
+    // The page scroll is smoothed by the stage; the mission grid uses it at full strength.
+    this.grid.setScroll(stage.missionScroll * 0.1);
     this.wordmark.alpha = animator.get('wordmark2D');
   }
 
