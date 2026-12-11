@@ -1,10 +1,9 @@
 /**
  * The WebGL stage: one renderer on a sticky canvas behind the scroll runways, a camera rig
- * that follows the pointer, and the post-processing chain
- *   main / mission / service scenes → mix → bloom (threshold + 2 blurs at ¼ size) → final.
- * Scenes (M5 onward) plug in as layers. Values: docs/spec/m4-webgl.md.
+ * that follows the pointer, and the post-processing chain (./post-chain.ts). Scenes (M5
+ * onward) plug in as layers (./stage-types.ts). Values: docs/spec/m4-webgl.md.
  */
-import type { Object3D } from 'three';
+import type { Object3D, Texture } from 'three';
 import {
   CanvasTexture,
   Clock,
@@ -14,26 +13,35 @@ import {
   PerspectiveCamera,
   SRGBColorSpace,
   Scene,
-  Texture,
   Vector2,
   WebGLRenderer,
   type Camera,
-  type WebGLRenderTarget,
 } from 'three';
 import { Animator, easeOutCubic } from './animator';
 import { Lerper } from './lerper';
 import { NoiseField } from './noise';
-import { FullscreenPass, createTarget, setHalfFloatSupport } from './pass';
-import {
-  BLUR_FRAGMENT,
-  COPY_FRAGMENT,
-  FINAL_FRAGMENT,
-  MIX_FRAGMENT,
-  THRESHOLD_FRAGMENT,
-} from './shaders/composite';
+import { createTarget, setHalfFloatSupport } from './pass';
+import { createPasses, type Targets } from './post-chain';
+import type {
+  DiveMotion,
+  FrameContext,
+  RenderGates,
+  ScrollState,
+  StageLayer,
+  WorksMotion,
+} from './stage-types';
 import { CursorWake } from './wake';
 import { WORKS_COUNT } from '../content/works';
 import { magnet } from './works/panels';
+
+export type {
+  DiveMotion,
+  FrameContext,
+  RenderGates,
+  ScrollState,
+  StageLayer,
+  WorksMotion,
+} from './stage-types';
 
 /** The dive camera's zoom into the X for dive progress `g` (×8 at the end). */
 export function diveZoom(g: number): number {
@@ -48,90 +56,6 @@ const MAX_STEP = 1 / 30;
 const COMPILE_TIMEOUT = 2500;
 /** The copy of the scene that glass refracts is this size whatever the screen (soft on purpose). */
 const BACK_SIZE = 512;
-
-/** Scroll-driven inputs, each 0–1, set by the page each frame. */
-export interface ScrollState {
-  worksTitle: number;
-  worksProgress: number;
-  worksOutro: number;
-  missionIn: number;
-  /** Calculator entry; passed through for later scenes, not read by the stage. */
-  calcIn: number;
-  vision: number;
-  serviceIn: number;
-  serviceProgress: number;
-  cognexaIn: number;
-  cognexa: number;
-  /** Scroll position in viewport heights. */
-  page: number;
-  /** Smooth-scroll velocity (px per frame). */
-  velocity: number;
-}
-
-/** Smoothed works-gallery motion, derived from `ScrollState.worksProgress` (spec m7 §10). */
-export interface WorksMotion {
-  /** Smoothed progress through the gallery runway (0–1). */
-  progress: number;
-  /** Panel index, magnet-pulled toward whole values: 1 = first project centred. */
-  index: number;
-  /** How fast `progress` is moving, in panels (drives the panels' sideways smear). */
-  velocity: number;
-  /** Wall art page: a slower-smoothed progress × (count + 1). */
-  page: number;
-}
-
-/**
- * Smoothed vision, service and Cognexa motion (spec m10 §6.1, m11 §4), derived from the scroll
- * state in the original's lerp order.
- */
-export interface DiveMotion {
-  /** Vision tilt of the glass (rate 0.5). */
-  visionRot: number;
-  /** Dive progress: camera zoom, split, screen and cover (rate 1). */
-  serviceRot: number;
-  /** Service list entry: panel wave and fade (rate 0.6). */
-  listIn: number;
-  /** Panel scroll position: 0.5 before the runway, 1 = first panel centred, up to 4. */
-  thumbScroll: number;
-  /** `thumbScroll` magnet-pulled toward whole values and smoothed (rate 0.5), at most 4. */
-  thumbIndex: number;
-  /** The reel centring and flattening (rate 0.7). */
-  cognexaIn: number;
-  /** The reel's peel into a full-screen quad: half from the panel index, half from cognexaIn. */
-  cognexaView: number;
-  /** The reel fading to black, full from cognexa progress 0.25. */
-  cognexaFade: number;
-}
-
-/**
- * Which draws the stage skips this frame (spec m11 §6). Each leaves the on-screen pixels as
- * they would be: A, the service scene covers the screen, so the main and light scenes are
- * hidden; B, the reel has peeled to full screen and faded to black, so the service target is
- * cleared to black instead of drawn; C, the stage has scrolled off-screen, so nothing is drawn.
- */
-export interface RenderGates {
-  serviceOpaque: boolean;
-  blackOut: boolean;
-  offScreen: boolean;
-}
-
-export interface FrameContext {
-  dt: number;
-  time: number;
-  scroll: Readonly<ScrollState>;
-  works: Readonly<WorksMotion>;
-  lerper: Lerper;
-  animator: Animator;
-  stage: Stage;
-}
-
-/** A scene module plugged into the stage (hero, works, mission, …). */
-export interface StageLayer {
-  update?(frame: FrameContext): void;
-  resize?(width: number, height: number, pixelWidth: number, pixelHeight: number): void;
-  section?(name: string): void;
-  dispose?(): void;
-}
 
 export class Stage {
   renderer!: WebGLRenderer;
@@ -686,42 +610,4 @@ export class Stage {
     r.render(glass, this.camera);
     r.autoClear = true;
   }
-}
-
-type Targets = Record<
-  'main' | 'mission' | 'service' | 'thumbs' | 'mixed' | 'bloomA' | 'bloomB' | 'back',
-  WebGLRenderTarget
->;
-
-function createPasses(t: Targets, wakeTexture: Texture) {
-  return {
-    mix: new FullscreenPass(MIX_FRAGMENT, {
-      uMainTex: { value: t.main.texture },
-      uMissionTex: { value: t.mission.texture },
-      uServiceTex: { value: t.service.texture },
-      uPointerTex: { value: wakeTexture },
-      uResolution: { value: new Vector2(1, 1) },
-      uVisibleMission: { value: 0 },
-      uMissionBlur: { value: 0 },
-      uVisibleService: { value: 0 },
-    }),
-    copy: new FullscreenPass(COPY_FRAGMENT, { uTex: { value: t.main.texture } }),
-    threshold: new FullscreenPass(THRESHOLD_FRAGMENT, { uTex: { value: t.mixed.texture } }),
-    blurH: new FullscreenPass(BLUR_FRAGMENT, {
-      uTex: { value: t.bloomA.texture },
-      uDir: { value: new Vector2(1 / 256, 0) },
-    }),
-    blurV: new FullscreenPass(BLUR_FRAGMENT, {
-      uTex: { value: t.bloomB.texture },
-      uDir: { value: new Vector2(0, 1 / 256) },
-    }),
-    final: new FullscreenPass(FINAL_FRAGMENT, {
-      uSceneTex: { value: t.mixed.texture },
-      uBloomTex: { value: t.bloomA.texture },
-      uThumbsTex: { value: t.thumbs.texture },
-      uLoaderTex: { value: new Texture() },
-      uLoaded: { value: 0 },
-      uScreenAspectRatio: { value: 16 / 9 },
-    }),
-  };
 }
