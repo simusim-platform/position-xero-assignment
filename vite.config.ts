@@ -66,7 +66,7 @@ export default defineConfig({
   build: {
     target: 'es2022',
     // Maps are generated for debugging but not referenced from the shipped bundles.
-    sourcemap: 'hidden',
+    sourcemap: false,
     assetsInlineLimit: 0,
     // The 3D chunk is three.js plus the scenes (about 160 kB gzipped); it loads on its own.
     chunkSizeWarningLimit: 700,

@@ -4,6 +4,7 @@ import { expect, test } from '@playwright/test';
 interface VercelConfig {
   headers: { source: string; headers: { key: string; value: string }[] }[];
   rewrites: { source: string; destination: string }[];
+  redirects: { source: string; destination: string; permanent: boolean }[];
 }
 
 const vercel = JSON.parse(readFileSync('vercel.json', 'utf8')) as VercelConfig;
@@ -15,6 +16,14 @@ test('vercel.json sends X-Robots-Tag noindex on every path', () => {
 
 test('vercel.json serves the page at /experience', () => {
   expect(vercel.rewrites).toContainEqual({ source: '/experience', destination: '/index.html' });
+});
+
+test('vercel.json sends the bare domain to /experience', () => {
+  expect(vercel.redirects).toContainEqual({
+    source: '/',
+    destination: '/experience',
+    permanent: false,
+  });
 });
 
 for (const path of ['/', '/experience']) {
