@@ -138,8 +138,9 @@ function connectStage(stage: Stage, engine: ScrollEngine): void {
       cognexa: cognexaProgress(runways, frame.y, vh),
     });
     stage.changeSection(readState(frame.y, vh, runways).section);
-    // Gate C: past the ledger top the sticky stage is off-screen (spec m11 §6).
-    stage.setOnScreen(frame.y < runways.ledgerStart);
+    // Gate C: past the ledger top the sticky stage is off-screen (spec m11 §6). Resume a
+    // viewport early so a frame is already drawn when the stage scrolls back into view.
+    stage.setOnScreen(frame.y < runways.ledgerStart + vh);
   });
   let timer = 0;
   window.addEventListener('resize', () => {

@@ -903,8 +903,8 @@ test.describe('render gates', () => {
     expect(d.frames).toBeGreaterThan(0);
     expect(await serviceTargetMax(page)).toBeLessThanOrEqual(1);
 
-    // C: the stage has scrolled off; no frames at all.
-    await holdAt(page, g.ledger + 50);
+    // C: the stage is a full viewport past the ledger top; no frames at all.
+    await holdAt(page, g.ledger + g.vh + 50);
     await expect.poll(async () => (await probeGates(page)).gates.offScreen).toBe(true);
     await page.waitForTimeout(300);
     d = await advance(2500);
