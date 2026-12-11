@@ -47,13 +47,16 @@ export function snapZones(runways: RunwayRegistry, vh: number): SnapZone[] {
   ];
 }
 
-/** Where to settle from `y`, or null when `y` is in a free-scrolling stretch. */
+/**
+ * Where to settle from `y`, or null when `y` is in a free-scrolling stretch. A release exactly
+ * halfway between two stops goes to the later one, as the original does (M14 probe).
+ */
 export function snapTarget(y: number, zones: SnapZone[]): number | null {
   const zone = zones.find((z) => y >= z.from - 0.5 && y <= z.to + 0.5);
   if (!zone) return null;
   let best: number | null = null;
   for (const stop of zone.stops) {
-    if (best === null || Math.abs(stop - y) < Math.abs(best - y)) best = stop;
+    if (best === null || Math.abs(stop - y) <= Math.abs(best - y)) best = stop;
   }
   return best;
 }
