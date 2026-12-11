@@ -11,7 +11,7 @@ Status: **draft, awaiting approval** · Target: https://www.positionxero.com/exp
 | Build          | Vite multi-page app (hashed `/assets/*.js`, modulepreload polyfill)                                            | network list                   |
 | 3D             | three.js **r177**, single renderer in a sticky `#gl-canvas` stage                                              | `window.__THREE__`             |
 | Scroll         | **Lenis 1.3.26** smooth scroll + **GSAP 3.15** (ScrollTrigger)                                                 | `lenisVersion`, `gsapVersions` |
-| Extra canvases | 2D loader canvas, full-screen `binary-trail` canvas, outro glow canvas, outro Lottie canvas                    | DOM                            |
+| Extra canvases | 2D loader canvas, full-screen `binary-trail` canvas, outro glow canvas, outro build canvas                     | DOM                            |
 | Models         | **none**: all 3D is procedural geometry + shaders + JPG textures (9 work/service screenshots, ~40–170 KB each) | resource timing                |
 | Fonts          | Inter 200/300/500/600, Archivo 600/700, IBM Plex Mono 300/400 (self-hosted woff2)                              | `document.fonts`               |
 | Other          | `currency.js` (shows R or $ prices by visitor locale), Clarity + GA (we drop analytics)                        | scripts                        |
@@ -36,7 +36,7 @@ in the middle of the page (e.g. mission, calc, vision).
 | 8   | `service-in` (100), `service` (450) | `service-layer`: 01 Web development / 02 AI + traditional SEO, each with 3D UI mock panels                                                                                               |
 | 9   | `cognexa` (190)                     | `cognexa` framed panel, shade, binary trail canvas                                                                                                                                       |
 | 10  | `ledger` (normal flow)              | 8 content sections: founders, problem, what we do, why us, process, industries, markets, latest posts                                                                                    |
-| 11  | `outro` (sticky)                    | Lottie X animation + glow canvas, offer, phones, reply note                                                                                                                              |
+| 11  | `outro` (sticky)                    | Canvas-2D XERO construction + glow canvas, offer, phones, reply note                                                                                                                     |
 | 12  | `footer`                            | 4 link columns, contact buttons, privacy, copyright                                                                                                                                      |
 
 Persistent chrome: header (logo, nav, WhatsApp CTA), **rail** (bottom section progress: Demand · Proof · Position Zero · Calculator · Method · Services), side menu (mobile), skip link.
@@ -49,7 +49,7 @@ Persistent chrome: header (logo, nav, WhatsApp CTA), **rail** (bottom section pr
 
 ## 2. Stack decision
 
-**Vite + TypeScript + vanilla three.js (r177) + GSAP ScrollTrigger + Lenis + lottie-web, static output on Vercel.**
+**Vite + TypeScript + vanilla three.js (r177) + GSAP ScrollTrigger + Lenis + canvas 2D outro (no Lottie), static output on Vercel.**
 
 Why not Next.js / React Three Fiber: the original is a static page whose whole experience is one imperative
 scroll timeline over fixed layers and one WebGL scene. Matching the original's architecture gives the closest
@@ -57,7 +57,7 @@ timing and performance, the smallest bundle, and no hydration jank. Version-matc
 keeps easing and rendering identical.
 
 Originality rules (per your brief): we never copy their JS/CSS bundles or markup. All code, shaders, and the
-Lottie animation are written from scratch, from observed behaviour. Page text is reproduced as content data
+outro construction are written from scratch, from observed behaviour. Page text is reproduced as content data
 (it's what makes it a replica). Fonts come from `@fontsource` (OFL). Work screenshots are recaptured by us
 from the public client sites, or stand-ins where that isn't possible. Logos/marks are redrawn as SVG.
 
@@ -100,7 +100,7 @@ and write `docs/spec/<section>.md` (timing curves, sizes, colours, easing). Then
 | 9   | Calculator                       | Sliders, R/$ currency by locale, result maths, notes, CTA                                                                                                      | Same output for 20 sampled slider combinations; keyboard operable                                                                                            |
 | 10  | Vision + services                | 90-days layer, two service items with 3D UI mock panels                                                                                                        | Visual + motion gates pass                                                                                                                                   |
 | 11  | Cognexa + binary trail           | Framed panel, shade, binary-trail canvas                                                                                                                       | Visual + motion gates pass                                                                                                                                   |
-| 12  | Outro + footer                   | Sticky outro, Lottie-style X animation (our own JSON), glow canvas, offer, footer                                                                              | Outro animation keyframes match original timing                                                                                                              |
+| 12  | Outro + footer                   | Sticky outro, canvas-2D XERO construction (no Lottie), glow canvas, offer, footer                                                                              | Outro animation keyframes match original timing                                                                                                              |
 | 13  | Responsive, a11y, perf hardening | Tablet + phone polish, reduced motion, focus order, Lighthouse                                                                                                 | Lighthouse perf ≥ 85 mobile / ≥ 95 desktop, a11y ≥ 95; no horizontal scroll at any width 320–2560                                                            |
 | 14  | Final audit + production deploy  | Full-page fidelity sweep, cross-browser (Chromium, WebKit, Firefox), Vercel production                                                                         | All reviewers sign off on the whole page; production URL live with noindex verified                                                                          |
 
