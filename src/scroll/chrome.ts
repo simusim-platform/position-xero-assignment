@@ -5,7 +5,7 @@
  */
 import type { ScrollEngine } from './engine';
 import type { RunwayRegistry } from './registry';
-import { RAIL_ORDER, RUNWAY_ROLES, railTicks, type RailKey } from './sections';
+import { RAIL_ORDER, RUNWAY_ROLES, railTicks, serviceItemSpan, type RailKey } from './sections';
 
 /** Scroll distance in one direction before the header hides or reappears. */
 const HEADER_HIDE_DELTA = 8;
@@ -23,6 +23,7 @@ const EDGE = 2;
 /**
  * A runway becomes the current section as soon as its top enters the bottom of the viewport.
  * Once the ledger enters, the section is `footer`. Names use underscores, as on the original.
+ * Cognexa starts early, when the third service item enters (spec m11 §2.3).
  */
 export function readState(
   y: number,
@@ -34,7 +35,9 @@ export function readState(
   if (runways.ledgerStart < y + vh - EDGE) {
     return { section: 'footer', light: false, railKey: null, ticks: lit };
   }
-  const runway = runways.at(y + vh - EDGE) ?? 'kv';
+  const probe = y + vh - EDGE;
+  let runway = runways.at(probe) ?? 'kv';
+  if (runway === 'service' && probe >= serviceItemSpan(runways, 2).start) runway = 'cognexa';
   const role = RUNWAY_ROLES[runway];
   return { section: runway.replace(/-/g, '_'), light: role.light, railKey: role.rail, ticks: lit };
 }
