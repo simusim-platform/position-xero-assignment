@@ -10,6 +10,7 @@ import './styles/loader.css';
 import './styles/kv.css';
 import './styles/works-intro.css';
 import './styles/works.css';
+import './styles/mission.css';
 import './styles/ledger.css';
 import './styles/outro.css';
 import './styles/footer.css';
@@ -24,6 +25,8 @@ import { initWorksIntro } from './ui/works-intro';
 import { initWorks, worksProgress } from './ui/works';
 import { WorksMedia } from './gl/works/media';
 import { WorksPanels } from './gl/works/panels';
+import { MissionScene } from './gl/mission/mission';
+import { calcInProgress, initMission, missionInProgress, worksOutroProgress } from './ui/mission';
 
 /** Without WebGL (or with reduced motion) the page drops the 3D stage for a static layout. */
 function useFallback(boot: LoaderBoot): void {
@@ -59,14 +62,17 @@ function main(): void {
         // The gallery art is built first: the wall and the panels both read it.
         const media = new WorksMedia();
         s.add(media);
-        s.add(new HeroLayer(s, media));
+        const hero = new HeroLayer(s, media);
+        s.add(hero);
         s.add(new WorksPanels(s, media));
+        s.add(new MissionScene(s, hero.glass));
       }
       connectStage(s, engine);
       // Scroll-faded copy runs only with the stage; the static layout leaves it in the flow.
       initKvLayers(engine);
       initWorksIntro(engine);
       initWorks(engine);
+      initMission(engine);
       void loader.finish(s.ready, {
         beforeHide: (l) => s.setLoaderTexture(l.snapshot()),
         afterHide: (playedIntro) => s.onLoadingComplete(playedIntro ? 3 : 1.2),
@@ -88,6 +94,9 @@ function connectStage(stage: Stage, engine: ScrollEngine): void {
       velocity: frame.velocity,
       worksTitle: worksTitleProgress(runways, frame.y, vh),
       worksProgress: worksProgress(runways, frame.y, vh),
+      worksOutro: worksOutroProgress(runways, frame.y, vh),
+      missionIn: missionInProgress(runways, frame.y, vh),
+      calcIn: calcInProgress(runways, frame.y, vh),
     });
     stage.changeSection(readState(frame.y, vh, runways).section);
   });

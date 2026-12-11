@@ -71,7 +71,12 @@ export function initScrollChrome(engine: ScrollEngine, root: Document = document
     const state = readState(y, vh, runways, ticks);
 
     setAttr(body, 'data-section', state.section);
-    setAttr(body, 'data-light', String(state.light));
+    // The light theme is the 3D wipe's backdrop; the static (no-3D) layout stays dark. Reduced
+    // motion is checked too, since the first call runs before the fallback class is set.
+    const static3d =
+      body.classList.contains('no-3d') ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setAttr(body, 'data-light', String(state.light && !static3d));
 
     // Over the 3D scenes the header stays put. From Cognexa on it hides while scrolling down
     // and returns on the way back up.

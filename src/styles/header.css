@@ -45,7 +45,8 @@ body[data-light='true'] .header__nav a {
   color: rgba(5, 7, 10, 0.55);
 }
 
-body[data-light='true'] .header__nav a:hover {
+body[data-light='true'] .header__nav a:hover,
+body[data-light='true'] .header__nav a[aria-current='page'] {
   color: var(--bg);
 }
 

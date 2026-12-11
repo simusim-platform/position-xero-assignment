@@ -6,8 +6,12 @@
  */
 import {
   BufferAttribute,
+  BufferGeometry,
   ExtrudeGeometry,
+  Float32BufferAttribute,
   Group,
+  LineBasicMaterial,
+  LineSegments,
   Mesh,
   Object3D,
   Quaternion,
@@ -117,6 +121,16 @@ void main() {
 }
 `;
 
+/**
+ * The outline's depth mask: glass-shaped, fully transparent, but it still writes depth.
+ * Its colour is the original's, though alpha 0 means it never shows.
+ */
+const MASK_FRAGMENT = /* glsl */ `
+void main() {
+  gl_FragColor = vec4(0.8431, 0.8588, 0.8627, 0.0);
+}
+`;
+
 /** Motion per section: spin, spring back, scroll spin and pointer response. */
 interface MotionConfig {
   intensity: number;
@@ -190,6 +204,31 @@ function halfGeometry(points: Array<[number, number]>): ExtrudeGeometry {
   return geometry;
 }
 
+/**
+ * Wireframe of one half as plain segments at the cap planes (z = ±D/2): the front and back
+ * contours, closing edge included, and a depth edge at every corner (spec m8 §7.2).
+ */
+export function outlineGeometry(points: Array<[number, number]>): BufferGeometry {
+  const z = D / 2;
+  const n = points.length;
+  const v: number[] = [];
+  const at = (i: number): [number, number] => points[i % n] ?? [0, 0];
+  for (const side of [z, -z]) {
+    for (let i = 0; i < n; i++) {
+      const [ax, ay] = at(i);
+      const [bx, by] = at(i + 1);
+      v.push(ax, ay, side, bx, by, side);
+    }
+  }
+  for (let i = 0; i < n; i++) {
+    const [x, y] = at(i);
+    v.push(x, y, z, x, y, -z);
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(v, 3));
+  return geometry;
+}
+
 const IDENTITY = new Quaternion();
 const Y_AXIS = new Vector3(0, 1, 0);
 
@@ -203,6 +242,17 @@ export class GlassX {
   readonly halves: [Mesh, Mesh];
   /** Unit direction the halves part along (up-right, normal to the split). */
   readonly splitDirection: Vector2;
+  /**
+   * White wireframe of the mark over a depth mask, drawn in the light scene and kept in
+   * step with the glass (spec m8 §7). The stage's mission layer adds it to its scene.
+   */
+  readonly outlineGroup = new Group();
+  /** The outline's two halves (each scale 3, like the glass halves' parent). */
+  readonly outlineHalves: [Group, Group] = [new Group(), new Group()];
+  /** How far each half moves apart along `splitDirection` (the service dive, M10). */
+  splitOffset = 0;
+  private outlineMaterials: { mask: ShaderMaterial; lines: LineBasicMaterial };
+  private outlineGeometries: BufferGeometry[];
 
   private section = 'kv';
   private worksRotate = 0;
@@ -247,6 +297,32 @@ export class GlassX {
     this.object.scale.setScalar(4);
     this.object.position.set(0, -0.15, 0);
     this.object.add(this.mesh);
+
+    // The mask shares the glass vertex shader and uniforms, so it tilts with the glass;
+    // the lines don't (they are a plain line material).
+    this.outlineMaterials = {
+      mask: new ShaderMaterial({
+        vertexShader: GLASS_VERTEX,
+        fragmentShader: MASK_FRAGMENT,
+        uniforms: this.uniforms,
+        transparent: true,
+      }),
+      lines: new LineBasicMaterial({ color: 0xffffff }),
+    };
+    this.outlineGeometries = [outlineGeometry(upper), outlineGeometry(lower)];
+    this.outlineHalves.forEach((half, i) => {
+      const glassHalf = this.halves[i];
+      const lines = this.outlineGeometries[i];
+      if (!glassHalf || !lines) return;
+      const mask = new Mesh(glassHalf.geometry, this.outlineMaterials.mask);
+      mask.renderOrder = 10;
+      const wire = new LineSegments(lines, this.outlineMaterials.lines);
+      wire.renderOrder = 11;
+      half.scale.setScalar(3);
+      half.add(mask, wire);
+      this.outlineGroup.add(half);
+    });
+    this.syncOutline();
   }
 
   setSection(section: string): void {
@@ -285,6 +361,23 @@ export class GlassX {
     if (spin !== 0) q.premultiply(this.spin.setFromAxisAngle(Y_AXIS, spin));
     q.slerp(IDENTITY, Math.min(1, dt * cfg.returnForce * (1 - this.worksRotate * 0.8)));
     if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w);
+    this.syncOutline();
+  }
+
+  /**
+   * Place the outline over the glass: same position, scale and rotation. The split offset
+   * is applied in the unrotated parent space, as on the original (spec m8 §7.4).
+   */
+  private syncOutline(): void {
+    this.outlineGroup.position.copy(this.object.position);
+    this.outlineGroup.scale.copy(this.object.scale);
+    const [upper, lower] = this.outlineHalves;
+    const d = this.splitDirection;
+    const k = this.splitOffset * 3;
+    upper.quaternion.copy(this.mesh.quaternion);
+    lower.quaternion.copy(this.mesh.quaternion);
+    upper.position.set(d.x * k, d.y * k, 0);
+    lower.position.set(-d.x * k, -d.y * k, 0);
   }
 
   private config(): MotionConfig {
@@ -294,5 +387,8 @@ export class GlassX {
   dispose(): void {
     for (const half of this.halves) half.geometry.dispose();
     this.material.dispose();
+    for (const geometry of this.outlineGeometries) geometry.dispose();
+    this.outlineMaterials.mask.dispose();
+    this.outlineMaterials.lines.dispose();
   }
 }

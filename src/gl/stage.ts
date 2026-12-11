@@ -50,6 +50,8 @@ export interface ScrollState {
   worksProgress: number;
   worksOutro: number;
   missionIn: number;
+  /** Calculator entry; passed through for later scenes, not read by the stage. */
+  calcIn: number;
   vision: number;
   serviceIn: number;
   serviceProgress: number;
@@ -97,9 +99,13 @@ export class Stage {
   readonly camera = new PerspectiveCamera(45, 1, 0.1, 1000);
   /** Light-theme scene (mission, calculator, vision), revealed by the diagonal wipe. */
   readonly missionScene = new Scene();
-  readonly missionCamera = new PerspectiveCamera(60, 1, 0.1, 100);
   /** Flat camera for the light scenes; the main camera can blend toward it. */
   readonly orthoCamera = new OrthographicCamera(-4, 4, 4, -4, 0.1, 100);
+  /**
+   * Draws the light scene: a per-frame copy of the ortho camera that zooms in for the
+   * service dive (spec m8 §3; identical to the ortho camera until service-in).
+   */
+  readonly diveCamera = new OrthographicCamera(-4, 4, 4, -4, 0.1, 100);
   /** Thumbnails drawn over everything (works gallery). */
   readonly thumbsScene = new Scene();
   /** Service scene and camera, when a layer provides them. */
@@ -120,6 +126,7 @@ export class Stage {
     worksProgress: 0,
     worksOutro: 0,
     missionIn: 0,
+    calcIn: 0,
     vision: 0,
     serviceIn: 0,
     serviceProgress: 0,
@@ -131,12 +138,17 @@ export class Stage {
   /** Resolves when the first frame has been drawn (shaders compiled). */
   ready: Promise<void> = Promise.resolve();
 
-  /** How strongly the camera follows the pointer (scenes may lower it). */
+  /**
+   * Scroll-derived blends, recomputed each frame before the camera rig (spec m8 §3–§5):
+   * how strongly the camera follows the pointer (off after the works outro), the
+   * perspective → orthographic projection blend, and the light-scene wipe target.
+   */
   pointerFollow = 1;
-  /** 0 = perspective camera, 1 = orthographic; blends the projection (works outro). */
   orthoBlend = 0;
-  /** Light-scene wipe target (0–1) and service cross-fade (0–1), set by layers. */
   missionVisible = 0;
+  /** Smoothed scroll position in viewport heights, shared by both grids. */
+  missionScroll = 0;
+  /** Service cross-fade (0–1), set by a layer. */
   serviceVisible = 0;
   /** Whether the thumbs scene is drawn this frame (set by the works panels). */
   thumbsActive = false;
@@ -157,6 +169,10 @@ export class Stage {
   private blendedProjection = new Matrix4();
   private wipe = 0;
   private wipeBlur = 0;
+  /** Service dive (M10): zooms the dive camera. 0 throughout the mission. */
+  private serviceRot = 0;
+  /** True during the warm-up frame: draw every scene so all shaders compile. */
+  private warming = false;
   private thumbsCleared = false;
   private onPointer = (e: PointerEvent) => this.setPointer(e.clientX, e.clientY);
   private onVisibility = () => this.setRunning(!document.hidden && !this.contextLost);
@@ -199,7 +215,6 @@ export class Stage {
     this.scene.background = new Color('#000');
     this.camera.position.set(0, 0, 10);
     this.missionScene.background = new Color('#EAF2F5');
-    this.missionCamera.position.set(0, 0, 8);
     this.orthoCamera.position.set(0, 0, 8);
 
     const t = {
@@ -316,8 +331,6 @@ export class Stage {
     this.camera.aspect = aspect;
     this.camera.fov = this.baseFov;
     this.camera.updateProjectionMatrix();
-    this.missionCamera.aspect = aspect;
-    this.missionCamera.updateProjectionMatrix();
     const half = 4;
     this.orthoCamera.left = -half * aspect;
     this.orthoCamera.right = half * aspect;
@@ -397,10 +410,12 @@ export class Stage {
     renderer.render = (scene, camera) => {
       pending.push(renderer.compileAsync(scene, camera));
     };
+    this.warming = true;
     try {
       this.frame();
     } finally {
       renderer.render = render;
+      this.warming = false;
     }
     return Promise.all(pending);
   }
@@ -411,6 +426,7 @@ export class Stage {
     this.animator.update(dt);
     this.lerper.update(dt);
     this.updateWorksMotion();
+    this.updateSceneBlend();
     this.noise.render(time);
     this.wake.update();
     this.passes.mix.uniforms.uPointerTex.value = this.wake.texture;
@@ -457,9 +473,11 @@ export class Stage {
     const r = this.renderer;
     const t = this.targets;
     this.renderMain();
-    if (this.wipe > 0.002) {
+    // The light scene is drawn only once the wipe shows it (and on the warm-up frame, so
+    // its shaders are compiled before the first real frame).
+    if (this.wipe > 0.002 || this.warming) {
       r.setRenderTarget(t.mission);
-      r.render(this.missionScene, this.missionCamera);
+      r.render(this.missionScene, this.orthoBlend > 0.5 ? this.updateDiveCamera() : this.camera);
     }
     if (this.serviceView && this.serviceVisible > 0.002) {
       r.setRenderTarget(t.service);
@@ -492,6 +510,40 @@ export class Stage {
     w.index = this.lerper.follow('worksIndex', magnet(w.progress * steps), 0.5);
     w.velocity = this.lerper.velocity('worksProgress') * steps;
     w.page = this.lerper.follow('bgQuadProgress', raw, 0.7) * steps;
+  }
+
+  /**
+   * Works-outro and mission lerps (spec m8 §3): ortho blend (rate 1), pointer follow
+   * (1 − rate 0.5), wipe target (1.5), service dive (1) and the shared page scroll (0.5).
+   * Like every lerp they lag the scroll by one frame.
+   */
+  private updateSceneBlend(): void {
+    const s = this.scroll;
+    const l = this.lerper;
+    this.orthoBlend = l.follow('worksOutro', s.worksOutro, 1);
+    this.pointerFollow = 1 - l.follow('camWorksOutro', s.worksOutro, 0.5);
+    this.missionVisible = l.follow('missionVis', s.missionIn, 1.5);
+    this.serviceRot = l.follow('serviceRot', s.serviceIn, 1);
+    this.missionScroll = l.follow('missionScroll', s.page, 0.5);
+  }
+
+  /** The ortho camera, zoomed and lowered by the service dive. */
+  private updateDiveCamera(): OrthographicCamera {
+    const dive = this.diveCamera;
+    // Field-by-field rather than copy(): Object3D.copy allocates every call.
+    const ortho = this.orthoCamera;
+    dive.left = ortho.left;
+    dive.right = ortho.right;
+    dive.top = ortho.top;
+    dive.bottom = ortho.bottom;
+    dive.near = ortho.near;
+    dive.far = ortho.far;
+    dive.position.copy(ortho.position);
+    dive.quaternion.copy(ortho.quaternion);
+    dive.zoom = 1 + Math.pow(this.serviceRot, 1.2) * 7;
+    dive.position.y = -0.15 * this.serviceRot;
+    dive.updateProjectionMatrix();
+    return dive;
   }
 
   /** Main scene; a refractive object goes on top in a second pass over a copy of the rest. */
