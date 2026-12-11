@@ -151,8 +151,10 @@
 html.js body:not(.no-3d) .works-layer[data-visible='false'] .works-more {
   pointer-events: none;
 }
+/* Hidden until the scene is revealed, and never focusable while hidden (also without JS). */
 body[data-gl-ready='false'] .works-more {
   opacity: 0 !important;
+  visibility: hidden;
 }
 
 @media (max-width: 768px) {

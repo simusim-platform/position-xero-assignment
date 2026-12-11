@@ -175,10 +175,11 @@ body[data-gl-ready='false'] .kv-intro__inner {
   }
 }
 
-/* The news panel and hint stay hidden until the scene has been revealed. */
+/* The news panel and hint stay hidden (and out of the tab order) until the scene is revealed. */
 body[data-gl-ready='false'] .news-hud,
 body[data-gl-ready='false'] .scroll-hint {
   opacity: 0 !important;
+  visibility: hidden;
 }
 
 @media (max-width: 949px) {

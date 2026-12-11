@@ -96,11 +96,16 @@ button {
   outline-offset: 3px;
 }
 
+/*
+ * Reduced motion: no transitions or animations. Zero, not a tiny duration: every element's
+ * transition-property defaults to `all`, so any non-zero duration turns the static layout's
+ * own switch (min-height, padding) into a one-frame transition that layout reads mid-way.
+ */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
-    transition-duration: 0.01ms !important;
+    transition-duration: 0s !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
   }
