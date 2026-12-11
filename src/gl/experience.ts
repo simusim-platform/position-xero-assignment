@@ -32,8 +32,9 @@ import { BinaryTrail, isLightSection } from '../ui/binary-trail';
 import { initOutro } from '../ui/outro';
 
 /**
- * Create the stage in `host` and start every 3D-only controller. Returns null (having touched
- * nothing) when WebGL is unavailable, so the caller can fall back to the static layout.
+ * Create the stage in `host` and start every 3D-only controller, registering each in `scope`.
+ * Returns null (having touched nothing) when WebGL is unavailable, so the caller can fall back
+ * to the static layout. If it throws, the caller disposes `scope` to undo a partial start.
  */
 export function startExperience(
   host: HTMLElement,
@@ -45,12 +46,15 @@ export function startExperience(
   if (!stage.init(host)) return null;
   scope.add(() => stage.destroy());
 
+  // Test flags work only alongside the debug hooks (`?debug`), never for production visitors.
+  const debug = debugHooksEnabled();
   const params = new URLSearchParams(window.location.search);
-  // `?no-gate` draws every scene every frame, to compare pixels with the gates on.
-  stage.gating = !params.has('no-gate');
+  const flag = (name: string) => debug && params.has(name);
+  // `?debug&no-gate` draws every scene every frame, to compare pixels with the gates on.
+  stage.gating = !flag('no-gate');
   // Layers go in before the warm-up frame (next microtask) so their shaders compile too.
-  // `?no-scenes` leaves them out: tests that time the loader and scroll use it.
-  if (!params.has('no-scenes')) {
+  // `?debug&no-scenes` leaves them out: tests that time the loader and scroll use it.
+  if (!flag('no-scenes')) {
     // The gallery art is built first: the wall and the panels both read it.
     const media = new WorksMedia();
     stage.add(media);
@@ -77,9 +81,16 @@ export function startExperience(
   initTrail(stage, scope);
   // The outro's X slide, XERO construction and glow: 3D path only (spec m12 §8).
   initOutro(engine, scope);
+  // `?debug&fail-start` makes a controller throw once everything above is running, to test
+  // that a failed start is undone before the static layout takes over.
+  if (flag('fail-start')) throw new Error('fail-start: forced failure (test flag)');
   void loader.finish(stage.ready, {
-    beforeHide: (l) => stage.setLoaderTexture(l.snapshot()),
-    afterHide: (playedIntro) => stage.onLoadingComplete(playedIntro ? 3 : 1.2),
+    beforeHide: (l) => {
+      if (!scope.isDisposed) stage.setLoaderTexture(l.snapshot());
+    },
+    afterHide: (playedIntro) => {
+      if (!scope.isDisposed) stage.onLoadingComplete(playedIntro ? 3 : 1.2);
+    },
   });
   return stage;
 }

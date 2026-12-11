@@ -17,7 +17,7 @@ const PRELOAD_FONTS = [
 /**
  * Build-only head tags: font preloads, and an early fetch of the 3D chunk (three.js and the
  * scenes). The chunk is only fetched when the page will use it: not with reduced motion, which
- * gets the static layout.
+ * gets the static layout, nor when a WebGL2 context cannot be created.
  */
 function preloadTags(): Plugin {
   return {
@@ -43,10 +43,14 @@ function preloadTags(): Plugin {
           ) {
             tags.push({
               tag: 'script',
+              // Probe WebGL2 first (src/util/webgl.ts reads the answer from data-webgl).
               children:
-                `if(!matchMedia('(prefers-reduced-motion: reduce)').matches){` +
+                `if(!matchMedia('(prefers-reduced-motion: reduce)').matches){var g=null;` +
+                `try{g=document.createElement('canvas').getContext('webgl2')}catch(e){}` +
+                `document.documentElement.dataset.webgl=g?'1':'0';` +
+                `if(g){var x=g.getExtension('WEBGL_lose_context');x&&x.loseContext();` +
                 `var l=document.createElement('link');l.rel='modulepreload';` +
-                `l.href=${JSON.stringify(href)};document.head.appendChild(l)}`,
+                `l.href=${JSON.stringify(href)};document.head.appendChild(l)}}`,
               injectTo: 'head',
             });
           }

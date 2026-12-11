@@ -20,18 +20,23 @@ import './styles/footer.css';
 import { initSideMenu } from './ui/side-menu';
 import { createScrollEngine, type ScrollEngine } from './scroll/engine';
 import { initScrollChrome } from './scroll/chrome';
-import { bootLoader, type LoaderBoot } from './loader/boot';
+import { bootLoader, SAFETY_TIMEOUT, type LoaderBoot } from './loader/boot';
 import type { Stage } from './gl/stage';
 import { initCalcController } from './ui/calc';
 import { applyCurrency } from './ui/currency';
 import { applyYear } from './ui/footer';
 import { Teardown } from './util/teardown';
 import { debugHooksEnabled } from './util/debug';
+import { webglAvailable } from './util/webgl';
 
-/** Without WebGL (or with reduced motion) the page drops the 3D stage for a static layout. */
-function useFallback(boot: LoaderBoot): void {
+/**
+ * Without WebGL (or with reduced motion, or after a failed start) the page drops the 3D stage
+ * for a static layout. The runways collapse with it, so they are measured again.
+ */
+function useFallback(boot: LoaderBoot, engine: ScrollEngine): void {
   document.body.classList.add('no-3d');
   boot.abort();
+  engine.refresh();
 }
 
 /**
@@ -42,6 +47,7 @@ function useFallback(boot: LoaderBoot): void {
 function main(): void {
   const scope = new Teardown();
   const loader = bootLoader();
+  scope.add(() => loader.dispose());
   scope.add(initSideMenu());
   const engine = createScrollEngine();
   scope.add(() => engine.destroy());
@@ -70,22 +76,47 @@ function main(): void {
 
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const host = document.getElementById('gl-canvas');
-  if (reduced || !host) {
-    useFallback(loader);
+  // No WebGL2: skip the 3D chunk altogether.
+  if (reduced || !host || !webglAvailable()) {
+    useFallback(loader, engine);
     booted(null);
     return;
   }
-  hooks.ready = import('./gl/experience')
-    .then(({ startExperience }) => startExperience(host, engine, loader, scope))
+
+  // The 3D path runs in its own scope, so a start that fails part-way is undone completely
+  // (stage loop, canvas, listeners, subscriptions) before the static layout takes over.
+  const experience = scope.child();
+  let settled = false;
+  let safety = 0;
+  let resolveReady: (value: unknown) => void = () => {};
+  hooks.ready = new Promise((resolve) => (resolveReady = resolve));
+  const settle = (stage: Stage | null): void => {
+    if (settled || scope.isDisposed) return;
+    settled = true;
+    window.clearTimeout(safety);
+    if (!stage) {
+      experience.dispose();
+      useFallback(loader, engine);
+    }
+    booted(stage);
+    resolveReady(stage?.ready);
+  };
+  // If the chunk has not arrived and started within the loader's own safety time, give up on
+  // it: the page must not stay covered. A chunk that turns up later is ignored.
+  safety = window.setTimeout(() => {
+    console.error('[main] 3D chunk did not start in time; showing the static layout');
+    settle(null);
+  }, SAFETY_TIMEOUT);
+  scope.add(() => window.clearTimeout(safety));
+  void import('./gl/experience')
+    .then(({ startExperience }) =>
+      settled || scope.isDisposed ? null : startExperience(host, engine, loader, experience),
+    )
     .catch((error: unknown) => {
       console.error('[main] 3D stage failed to start', error);
       return null;
     })
-    .then((stage) => {
-      if (!stage) useFallback(loader);
-      booted(stage);
-      return stage?.ready;
-    });
+    .then(settle);
 }
 
 main();
@@ -95,7 +126,10 @@ interface PxHooks {
   loader: LoaderBoot;
   /** The stage once the 3D chunk has started it (null on the static layout). */
   stage: Stage | null;
-  /** Settles once the page has booted and the stage, if any, has drawn its first frame. */
+  /**
+   * Settles once the page has booted (on either path) and the stage, if any, has drawn its
+   * first frame.
+   */
   ready: Promise<unknown>;
   /** Undo every listener, subscription and ticker callback the page added. */
   teardown(): void;
